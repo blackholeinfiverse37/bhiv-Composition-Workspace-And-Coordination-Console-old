@@ -7,6 +7,7 @@ from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 from sqlmodel import Session
 
+from app.composer import local_demo
 from app.database import get_session, init_db
 from app.request_logging import RequestLoggingMiddleware
 from app.routers import capabilities, composer, coordination, dashboard, documents, users
@@ -15,6 +16,7 @@ from app.routers import capabilities, composer, coordination, dashboard, documen
 @asynccontextmanager
 async def lifespan(app: FastAPI):
     init_db()
+    local_demo.seed_demo_snapshot()
     yield
 
 
@@ -36,6 +38,7 @@ app.include_router(coordination.router)
 app.include_router(dashboard.router)
 app.include_router(capabilities.router)
 app.include_router(composer.router)
+app.include_router(local_demo.router)
 
 
 @app.get("/healthz", tags=["Operations"])

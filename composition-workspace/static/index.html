@@ -6,7 +6,7 @@
 <title>Agent Composer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=core-validation" />
+<link rel="stylesheet" href="style.css?v=local-demo" />
 </head>
 <body>
 
@@ -158,6 +158,10 @@
           </dl>
           <ul id="compositionSelection" class="capability-results" aria-label="Selected capabilities"></ul>
           <p id="draftNextStep" class="composer-notice" role="status">Start by writing your goal.</p>
+          <div id="localDemoOptions" class="composer-notice" hidden>
+            <strong>Local test snapshot</strong><br />
+            <label><input id="demoDenyPermissions" type="checkbox" /> Simulate missing permissions</label>
+          </div>
           <button id="validateDraft" class="btn-primary draft-validate" type="button" disabled>Validate draft</button>
         </aside>
         <section id="compositionReview" class="composer-card composer-objective" aria-labelledby="compositionReviewHeading" hidden>
@@ -206,6 +210,6 @@
   </div>
 </div>
 
-<script src="app.js?v=core-validation"></script>
+<script src="app.js?v=local-demo"></script>
 </body>
 </html>

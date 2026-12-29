@@ -74,6 +74,8 @@ const draftNextStep = document.getElementById("draftNextStep");
 const snapshotPicker = document.getElementById("registrySnapshot");
 const reloadSnapshots = document.getElementById("reloadSnapshots");
 const validateDraft = document.getElementById("validateDraft");
+const localDemoOptions = document.getElementById("localDemoOptions");
+const demoDenyPermissions = document.getElementById("demoDenyPermissions");
 const compositionReview = document.getElementById("compositionReview");
 const compositionReviewStatus = document.getElementById("compositionReviewStatus");
 const compositionReviewDetails = document.getElementById("compositionReviewDetails");
@@ -83,6 +85,7 @@ const selectedCapabilities = new Map();
 let capabilityRequest;
 let validationRequest;
 let registrySnapshotId = "";
+let localDemoSnapshotId = "";
 
 function clearValidation() {
   validationRequest?.abort();
@@ -102,9 +105,14 @@ function updateDraftReview() {
     draftNextStep.textContent = "Validate the draft to see the resolved versions and dependencies.";
   }
   validateDraft.disabled = !objective || !selectedCapabilities.size || !registrySnapshotId || Boolean(validationRequest);
+  localDemoOptions.hidden = !localDemoSnapshotId || registrySnapshotId !== localDemoSnapshotId;
 }
 
 compositionObjective.addEventListener("input", () => {
+  clearValidation();
+  updateDraftReview();
+});
+demoDenyPermissions.addEventListener("change", () => {
   clearValidation();
   updateDraftReview();
 });
@@ -176,7 +184,11 @@ async function loadRegistrySnapshots() {
   if (reloadSnapshots.disabled) return;
   reloadSnapshots.disabled = true;
   try {
-    const snapshots = await fetchJSON("/composer/snapshots", { cache: "no-store" });
+    const [snapshots, demo] = await Promise.all([
+      fetchJSON("/composer/snapshots", { cache: "no-store" }),
+      fetchJSON("/composer/local-demo", { cache: "no-store" }).catch(() => null),
+    ]);
+    localDemoSnapshotId = demo?.snapshot_id || "";
     snapshotPicker.replaceChildren();
     for (const snapshot of snapshots) {
       const option = document.createElement("option");
@@ -205,6 +217,7 @@ function selectRegistrySnapshot() {
     clearValidation();
     renderCompositionSelection(cleared ? "Snapshot changed. Add capabilities from the new snapshot." : undefined);
   }
+  updateDraftReview();
   loadCapabilities();
 }
 
@@ -237,17 +250,23 @@ validateDraft.addEventListener("click", async () => {
   compositionReviewStatus.dataset.state = "loading";
   compositionReviewStatus.textContent = "Validating your draft…";
   const objective = compositionObjective.value.trim();
+  const requiredCapabilities = [...selectedCapabilities.keys()].sort();
+  const isLocalDemo = localDemoSnapshotId === registrySnapshotId;
   try {
-    const config = await fetchJSON("/composer/compose", {
+    const config = await fetchJSON(isLocalDemo ? "/composer/local-demo/validate" : "/composer/compose", {
       method: "POST",
       signal: controller.signal,
-      body: JSON.stringify({
+      body: JSON.stringify(isLocalDemo ? {
+        title: objective,
+        required_capabilities: requiredCapabilities,
+        deny_permissions: demoDenyPermissions.checked,
+      } : {
         snapshot_id: registrySnapshotId,
         save: false,
         objective: {
           title: objective,
           description: objective,
-          required_capabilities: [...selectedCapabilities.keys()].sort(),
+          required_capabilities: requiredCapabilities,
         },
       }),
     });

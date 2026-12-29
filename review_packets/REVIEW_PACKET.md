@@ -29,6 +29,8 @@ The **Your draft** panel mirrors the objective and shows the next action. Capabi
 
 Use this build on loopback with approved local test data. Snapshot ingestion and core routes still require BIQOS identity and server-derived authorization before staging exposure. The browser adds no permissions. Saved revisions, compare and export work in the core API and still need their UI.
 
+The [joint local demo](../evidence/demo/README.md#joint-local-demo) uses Rhugved's provided snapshot and an opt-in loopback endpoint with a server-owned test policy. The [HTTP capture](../evidence/demo/approved-local-demo.json) records allowed validation, permission denial and default demo-off behavior. BIQOS staging and SSO are still blocked.
+
 ## Integration and release status
 
 | Area | Status | Dependency and next action |
