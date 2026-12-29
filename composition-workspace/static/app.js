@@ -68,6 +68,9 @@ const capabilityStatus = document.getElementById("capabilityStatus");
 const capabilityResults = document.getElementById("capabilityResults");
 const compositionSelection = document.getElementById("compositionSelection");
 const selectionStatus = document.getElementById("selectionStatus");
+const compositionObjective = document.getElementById("compositionObjective");
+const draftObjective = document.getElementById("draftObjective");
+const draftNextStep = document.getElementById("draftNextStep");
 const discoveryRequestId = document.getElementById("discoveryRequestId");
 const refreshComposerHealth = document.getElementById("refreshComposerHealth");
 const selectedCapabilities = new Map();
@@ -77,6 +80,20 @@ let registrySnapshotId;
 function capabilityKey(capability) {
   return JSON.stringify([capability.capability_id, capability.version]);
 }
+
+function updateDraftReview() {
+  const objective = compositionObjective.value.trim();
+  draftObjective.textContent = objective || "Write a goal above to start.";
+  if (!objective) {
+    draftNextStep.textContent = "Start by writing your goal.";
+  } else if (selectedCapabilities.size === 0) {
+    draftNextStep.textContent = "Search the registry and add a capability to your draft.";
+  } else {
+    draftNextStep.textContent = "Draft assembled. Compatibility and dependencies still need validation.";
+  }
+}
+
+compositionObjective.addEventListener("input", updateDraftReview);
 
 function renderCompositionSelection(message) {
   compositionSelection.replaceChildren();
@@ -99,13 +116,44 @@ function renderCompositionSelection(message) {
 
   const count = selectedCapabilities.size;
   selectionStatus.textContent = message || (count
-    ? `Draft selection: ${count} from registry snapshot ${registrySnapshotId}. Validation pending.`
-    : "No capabilities selected.");
+    ? `${count} ${count === 1 ? "capability" : "capabilities"} selected.`
+    : "Add capabilities from your search results.");
+  updateDraftReview();
   for (const button of capabilityResults.querySelectorAll("[data-capability-key]")) {
     const selected = selectedCapabilities.has(button.dataset.capabilityKey);
     button.disabled = selected;
     button.textContent = selected ? "Selected" : "Add to draft";
   }
+}
+
+function renderCapabilityDetails(capability) {
+  const panel = document.createElement("details");
+  panel.className = "capability-details";
+  const summary = document.createElement("summary");
+  summary.textContent = "View capability details";
+  panel.append(summary);
+
+  const fields = [
+    ["Capability ID", capability.capability_id],
+    ["Version", capability.version],
+    ["Health", capability.details?.health],
+    ["Inputs", capability.details?.inputs],
+    ["Outputs", capability.details?.outputs],
+    ["Dependencies", capability.details?.dependencies],
+    ["Authority limits", capability.details?.authority_limits],
+  ];
+  const list = document.createElement("dl");
+  for (const [label, value] of fields) {
+    const term = document.createElement("dt");
+    const definition = document.createElement("dd");
+    term.textContent = label;
+    definition.textContent = Array.isArray(value)
+      ? value.join("\n") || "None declared"
+      : value ?? "Unavailable from the registry";
+    list.append(term, definition);
+  }
+  panel.append(list);
+  return panel;
 }
 
 capabilitySearch.addEventListener("submit", (event) => {
@@ -145,6 +193,7 @@ async function loadCapabilities() {
   capabilityRequest = request;
   const params = new URLSearchParams(new FormData(capabilitySearch));
   capabilityResults.replaceChildren();
+  capabilityStatus.dataset.state = "loading";
   capabilityStatus.textContent = "Loading capabilities…";
   discoveryRequestId.textContent = "Request in progress";
 
@@ -155,11 +204,13 @@ async function loadCapabilities() {
     if (request.signal.aborted) return;
     discoveryRequestId.textContent = response.headers.get("x-request-id") || "Unavailable";
     if (response.status === 503) {
-      capabilityStatus.textContent = "The capability registry is unavailable. Try again later.";
+      capabilityStatus.dataset.state = "warning";
+      capabilityStatus.textContent = "The capability registry is unavailable. You can still write your objective and retry the search when access is restored.";
       return;
     }
     if (response.status === 401 || response.status === 403) {
-      capabilityStatus.textContent = "Authorized access is required to view capabilities.";
+      capabilityStatus.dataset.state = "warning";
+      capabilityStatus.textContent = "Ask your BIQOS administrator for capability registry access, then try again.";
       return;
     }
     if (!response.ok) throw new Error("Capability search failed");
@@ -177,7 +228,7 @@ async function loadCapabilities() {
       const purpose = document.createElement("p");
       const select = document.createElement("button");
       name.textContent = `${capability.name} (${capability.version})`;
-      metadata.textContent = [capability.capability_id, capability.owner, capability.layer, capability.status].join(" · ");
+      metadata.textContent = `${capability.owner} · ${capability.layer} · ${capability.status}`;
       purpose.textContent = capability.purpose;
       select.className = "btn-ghost";
       select.type = "button";
@@ -187,11 +238,14 @@ async function loadCapabilities() {
         renderCompositionSelection();
       });
       item.append(name, metadata, purpose, select);
+      item.append(renderCapabilityDetails(capability));
       capabilityResults.append(item);
     }
-    capabilityStatus.textContent = snapshot.capabilities.length
-      ? `${snapshot.capabilities.length} results from registry snapshot ${snapshot.snapshot_id}`
-      : "No capabilities match your search.";
+    capabilityStatus.dataset.state = "ready";
+    const count = snapshot.capabilities.length;
+    capabilityStatus.textContent = count
+      ? `${count} ${count === 1 ? "capability" : "capabilities"} found · Snapshot ${snapshot.snapshot_id}`
+      : "No capabilities match. Try a shorter search or clear a filter.";
     renderCompositionSelection(clearedSelection
       ? "Registry snapshot changed. Select capability versions from the new snapshot."
       : undefined);
@@ -199,6 +253,7 @@ async function loadCapabilities() {
     if (request.signal.aborted) return;
     capabilityResults.replaceChildren();
     discoveryRequestId.textContent = "Unavailable";
+    capabilityStatus.dataset.state = "warning";
     capabilityStatus.textContent = "Could not load capabilities. Try again.";
   }
 }
@@ -233,14 +288,35 @@ function renderDocList() {
 
 document.getElementById("statusFilter").addEventListener("change", loadDocuments);
 
-document.getElementById("newDocBtn").addEventListener("click", async () => {
-  const doc = await fetchJSON("/documents", {
-    method: "POST",
-    body: JSON.stringify({ title: "Untitled composition", content: "", owner_id: state.currentUserId }),
-  });
-  await loadDocuments();
-  selectDocument(doc.id);
-});
+document.getElementById("newDocFromEmpty").addEventListener("click", createDocument);
+document.getElementById("newDocBtn").addEventListener("click", createDocument);
+
+async function createDocument() {
+  const buttons = [document.getElementById("newDocBtn"), document.getElementById("newDocFromEmpty")];
+  const status = document.getElementById("documentActionStatus");
+  if (buttons[0].disabled) return;
+  buttons.forEach((button) => { button.disabled = true; });
+  status.hidden = true;
+  let created = false;
+  try {
+    const doc = await fetchJSON("/documents", {
+      method: "POST",
+      body: JSON.stringify({ title: "Untitled composition", content: "", owner_id: await workspaceUser }),
+    });
+    created = true;
+    document.getElementById("statusFilter").value = "";
+    await loadDocuments();
+    await selectDocument(doc.id);
+    document.getElementById("docTitle").focus();
+  } catch {
+    status.textContent = created
+      ? "Document created. Refresh the list to open it."
+      : "Could not create a document. Try again.";
+    status.hidden = false;
+  } finally {
+    buttons.forEach((button) => { button.disabled = false; });
+  }
+}
 
 const STATUS_OPTIONS = ["draft", "in_review", "approved", "published"];
 
@@ -507,7 +583,10 @@ document.getElementById("taskForm").addEventListener("submit", async (e) => {
 });
 
 // ================= INIT =================
-(async function init() {
-  await bootstrapUser();
-  await loadDocuments();
-})();
+const workspaceUser = bootstrapUser().then(() => state.currentUserId);
+workspaceUser.then(loadDocuments).catch(() => {
+  const status = document.getElementById("documentActionStatus");
+  status.textContent = "Could not load documents. Refresh to retry.";
+  status.hidden = false;
+});
+loadCapabilities();

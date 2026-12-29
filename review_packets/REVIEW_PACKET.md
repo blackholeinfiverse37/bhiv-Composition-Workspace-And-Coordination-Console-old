@@ -6,7 +6,7 @@ Scope is Aryan's local implementation, integration preparation, testing and depl
 
 1. Follow the [startup guide](../README.md). Start from `composition-workspace`.
 2. Open the workspace and select **Composer**. Enter an objective and search. In the default standalone environment, the registry-unavailable message is expected.
-3. Run `python -B -m pytest -q --disable-warnings` from `composition-workspace`. The current result is 35 passed. The suite covers discovery ordering, filters, empty results, fixture-backed API results, unavailable access, database failure and request ID correlation.
+3. Run `python -B -m pytest -q --disable-warnings` from `composition-workspace`. The current result is 36 passed. The suite covers discovery ordering, filters, empty results, optional capability details, unavailable access, database failure and request ID correlation.
 4. Run `node --check static/app.js` from the same directory. See the [demo guide](../evidence/demo/README.md) for local HTTP proof and its scope.
 
 ## Entry points
@@ -21,6 +21,8 @@ Scope is Aryan's local implementation, integration preparation, testing and depl
 A discovery request without configured registry access returns HTTP 503 with code `capability_registry_unavailable`. Use the `X-Request-ID` response header to find the corresponding structured log. Browser searches display empty, loading, denied and unavailable states. Unsaved selections clear when discovery returns a different registry snapshot.
 
 Open **Service status** in the Composer tab to run the workspace and database probes and copy the last discovery request ID for troubleshooting. These probes report local service health. Registry access is checked through discovery.
+
+The **Your draft** panel mirrors the objective and shows the next action. Use **View capability details** to inspect available inputs, outputs, dependencies, authority limits and health. Contract fields are optional until mapped from an approved source. Missing fields are shown as unavailable, and empty declarations are shown as none declared.
 
 ## Integration and release status
 

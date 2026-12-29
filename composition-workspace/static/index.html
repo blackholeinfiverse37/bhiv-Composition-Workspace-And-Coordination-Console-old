@@ -3,34 +3,33 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>Composition Workspace &amp; Coordination Console</title>
+<title>Agent Composer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css" />
+<link rel="stylesheet" href="style.css?v=draft-review" />
 </head>
 <body>
 
 <header class="topbar">
   <div class="brand">
     <span class="brand-mark">§</span>
-    <span class="brand-text">Composition Workspace <span class="brand-sep">/</span> Coordination Console</span>
+    <span class="brand-text">Agent Composer</span>
   </div>
   <div class="mode-switch" id="modeSwitch" role="tablist">
-    <button class="mode-btn active" data-mode="workspace" role="tab" aria-selected="true">Workspace</button>
-    <span class="switch-lever" id="switchLever"></span>
+    <button class="mode-btn active" data-mode="composer" role="tab" aria-selected="true" aria-controls="view-composer" id="composerTab">Composer</button>
+    <button class="mode-btn" data-mode="workspace" role="tab" aria-selected="false">Documents</button>
     <button class="mode-btn" data-mode="console" role="tab" aria-selected="false">Console</button>
-    <button class="mode-btn" data-mode="composer" role="tab" aria-selected="false" aria-controls="view-composer" id="composerTab">Composer</button>
   </div>
 </header>
 
 <main id="app">
 
   <!-- ===================== WORKSPACE VIEW ===================== -->
-  <section id="view-workspace" class="view active">
+  <section id="view-workspace" class="view">
     <aside class="doc-list-panel">
       <div class="panel-head">
-        <h2>Manuscripts</h2>
-        <button id="newDocBtn" class="btn-ghost" title="New document">+ New</button>
+        <h2>Documents</h2>
+        <button id="newDocBtn" class="btn-ghost">New document</button>
       </div>
       <div class="doc-filter">
         <select id="statusFilter">
@@ -41,12 +40,15 @@
           <option value="published">Published</option>
         </select>
       </div>
+      <p id="documentActionStatus" role="status" hidden></p>
       <ul id="docList" class="doc-list"></ul>
     </aside>
 
     <section class="editor-panel">
       <div id="editorEmpty" class="editor-empty">
-        <p>Select a manuscript from the list, or start a new one.</p>
+        <h2>Open or create a document</h2>
+        <p>Choose a document from the list to edit it.</p>
+        <button id="newDocFromEmpty" class="btn-primary" type="button">Create document</button>
       </div>
 
       <div id="editorFull" class="editor-full" hidden>
@@ -109,26 +111,50 @@
     </div>
   </section>
 
-  <section id="view-composer" class="view" role="tabpanel" aria-labelledby="composerTab">
+  <section id="view-composer" class="view active" role="tabpanel" aria-labelledby="composerTab">
     <div class="capability-browser">
-      <h2>Composition draft</h2>
-      <label class="composition-objective">
-        Objective
-        <textarea id="compositionObjective" rows="3" placeholder="Describe what you want to compose"></textarea>
-      </label>
-      <h3>Selected capabilities</h3>
-      <p id="selectionStatus" role="status">No capabilities selected.</p>
-      <ul id="compositionSelection" class="capability-results"></ul>
-      <h2>Capability discovery</h2>
-      <form id="capabilitySearch" class="capability-search">
-        <label>Search capabilities <input name="query" type="search" /></label>
-        <label>Owner <input name="owner" /></label>
-        <label>Layer <input name="layer" /></label>
-        <label>Status <input name="status" /></label>
-        <button class="btn-primary" type="submit">Search</button>
-      </form>
-      <p id="capabilityStatus" role="status"></p>
-      <ul id="capabilityResults" class="capability-results"></ul>
+      <header class="composer-heading">
+        <h1>Build a composition</h1>
+        <p>Start with a goal, then search for capabilities to add to your draft.</p>
+      </header>
+      <div class="composer-layout">
+        <section class="composer-card composer-objective" aria-labelledby="objectiveLabel">
+          <label class="composition-objective" for="compositionObjective" id="objectiveLabel">What do you want to accomplish?</label>
+          <textarea id="compositionObjective" rows="2" placeholder="Example: Find recent research and summarize it in a report."></textarea>
+        </section>
+        <section class="composer-card composer-discovery" aria-labelledby="discoveryHeading">
+          <h2 id="discoveryHeading">Find capabilities</h2>
+          <form id="capabilitySearch" class="capability-search">
+            <label for="capabilityQuery">Search by name, ID, or purpose</label>
+            <div class="capability-search-row">
+              <input id="capabilityQuery" name="query" type="search" placeholder="Try document search" />
+              <button class="btn-primary" type="submit">Search</button>
+            </div>
+            <details class="composer-filters">
+              <summary>Filter results</summary>
+              <div class="composer-filter-fields">
+                <label>Owner <input name="owner" /></label>
+                <label>Layer <input name="layer" /></label>
+                <label>Status <input name="status" /></label>
+              </div>
+            </details>
+          </form>
+          <p id="capabilityStatus" class="composer-notice" role="status"></p>
+          <ul id="capabilityResults" class="capability-results" aria-label="Search results"></ul>
+        </section>
+        <aside class="composer-card composer-draft" aria-labelledby="draftHeading">
+          <h2 id="draftHeading">Your draft</h2>
+          <p class="composer-helper">This draft stays in this tab until you reload or close it.</p>
+          <dl class="draft-review">
+            <dt>Objective</dt>
+            <dd id="draftObjective">Write a goal above to start.</dd>
+            <dt>Capabilities</dt>
+            <dd id="selectionStatus" role="status">Add capabilities from your search results.</dd>
+          </dl>
+          <ul id="compositionSelection" class="capability-results" aria-label="Selected capabilities"></ul>
+          <p id="draftNextStep" class="composer-notice" role="status">Start by writing your goal.</p>
+        </aside>
+      </div>
       <details class="composer-operations">
         <summary>Service status</summary>
         <dl>
@@ -169,6 +195,6 @@
   </div>
 </div>
 
-<script src="app.js"></script>
+<script src="app.js?v=draft-review"></script>
 </body>
 </html>

@@ -1,7 +1,7 @@
 import pytest
 from fastapi.testclient import TestClient
 
-from app.capability_discovery import CapabilitySnapshot, CapabilitySummary, search_capabilities
+from app.capability_discovery import CapabilityDetails, CapabilitySnapshot, CapabilitySummary, search_capabilities
 from app.main import app
 from app.routers.capabilities import get_authorized_snapshot
 
@@ -88,4 +88,29 @@ def test_discovery_api_filters_authorized_snapshot(snapshot, monkeypatch):
     assert response.json() == {
         "snapshot_id": snapshot.snapshot_id,
         "capabilities": [snapshot.capabilities[0].model_dump()],
+    }
+
+
+def test_discovery_preserves_registry_details_and_missing_fields(snapshot, monkeypatch):
+    details = CapabilityDetails(
+        inputs=("Document query v1",),
+        outputs=("Search results v2",),
+        dependencies=(),
+        authority_limits=("Read approved records only",),
+    )
+    capability = snapshot.capabilities[0].model_copy(update={"details": details})
+    authorized = snapshot.model_copy(update={"capabilities": (capability, snapshot.capabilities[2])})
+    monkeypatch.setitem(app.dependency_overrides, get_authorized_snapshot, lambda: authorized)
+
+    response = TestClient(app).get("/api/composer/capabilities")
+
+    assert response.status_code == 200
+    analysis, retrieval = response.json()["capabilities"]
+    assert analysis["details"] is None
+    assert retrieval["details"] == {
+        "inputs": ["Document query v1"],
+        "outputs": ["Search results v2"],
+        "dependencies": [],
+        "authority_limits": ["Read approved records only"],
+        "health": None,
     }

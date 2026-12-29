@@ -1,6 +1,18 @@
 from pydantic import BaseModel, ConfigDict, Field
 
 
+class CapabilityDetails(BaseModel):
+    """Optional discovery metadata supplied by the authorized source."""
+
+    model_config = ConfigDict(frozen=True)
+
+    inputs: tuple[str, ...] | None = None
+    outputs: tuple[str, ...] | None = None
+    dependencies: tuple[str, ...] | None = None
+    authority_limits: tuple[str, ...] | None = None
+    health: str | None = None
+
+
 class CapabilitySummary(BaseModel):
     """Internal discovery fields populated by a registry adapter."""
 
@@ -13,6 +25,7 @@ class CapabilitySummary(BaseModel):
     layer: str = Field(min_length=1)
     purpose: str = Field(min_length=1)
     status: str = Field(min_length=1)
+    details: CapabilityDetails | None = None
 
 
 class CapabilitySnapshot(BaseModel):
