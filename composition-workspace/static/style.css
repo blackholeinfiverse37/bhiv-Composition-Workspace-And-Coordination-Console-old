@@ -130,7 +130,7 @@ body { display: flex; flex-direction: column; }
 }
 .capability-search label { display: block; font-size: 13px; font-weight: 600; }
 .capability-search-row { display: flex; gap: 8px; margin-top: 6px; }
-.capability-search input, .composer-objective textarea {
+.capability-search input, .capability-search select, .composer-snapshot select, .composer-objective textarea {
   min-width: 0;
   width: 100%;
   padding: 10px 12px;
@@ -139,6 +139,13 @@ body { display: flex; flex-direction: column; }
   background: #fff;
   color: inherit;
 }
+.composer-snapshot { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 6px 8px; margin-bottom: 14px; }
+.composer-snapshot label { grid-column: 1 / -1; font-size: 13px; font-weight: 600; }
+.draft-validate { margin-top: 12px; }
+.capability-browser button:disabled { opacity: .55; cursor: default; }
+.composition-result-group { margin-top: 12px; }
+.composition-result-group summary { color: #1d4d79; cursor: pointer; font-weight: 600; }
+.composition-result-group li + li { margin-top: 6px; }
 .composer-objective textarea { display: block; resize: vertical; line-height: 1.55; }
 .composer-filters { margin-top: 12px; }
 .composer-filter-fields {

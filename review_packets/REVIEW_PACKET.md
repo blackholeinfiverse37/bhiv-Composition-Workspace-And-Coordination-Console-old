@@ -1,12 +1,12 @@
 # Agent Composer review packet
 
-Scope is Aryan's local implementation, integration preparation, testing and deployment handover against baseline `672668b`. The repository starts as a FastAPI and SQLite coordination workspace. The Composer tab shares its static shell. Discovery reads a versioned snapshot supplied by the authorized registry dependency. The browser can assemble a temporary objective and capability selection from one snapshot.
+Scope is Aryan's local implementation, integration preparation, testing and deployment handover. Rhugved's core commit `86a176e` is integrated. The browser selects an ingested snapshot, searches its manifests, assembles a draft, and submits it to the core for validation.
 
 ## Run and review
 
 1. Follow the [startup guide](../README.md). Start from `composition-workspace`.
-2. Open the workspace and select **Composer**. Enter an objective and search. In the default standalone environment, the registry-unavailable message is expected.
-3. Run `python -B -m pytest -q --disable-warnings` from `composition-workspace`. The current result is 36 passed. The suite covers discovery ordering, filters, empty results, optional capability details, unavailable access, database failure and request ID correlation.
+2. Open **Composer**. Enter an objective, choose an ingested snapshot, add a capability and select **Validate draft**. An empty local database shows a message requesting a snapshot.
+3. Run `python -B -m pytest -q --disable-warnings` from `composition-workspace`. The current result is 45 passed, including Rhugved's engine tests.
 4. Run `node --check static/app.js` from the same directory. See the [demo guide](../evidence/demo/README.md) for local HTTP proof and its scope.
 
 ## Entry points
@@ -14,6 +14,9 @@ Scope is Aryan's local implementation, integration preparation, testing and depl
 | Entry point | Behavior |
 | --- | --- |
 | `GET /` | Serves the workspace with the Composer tab. |
+| `GET /composer/snapshots` | Lists ingested snapshots for the local workspace. |
+| `GET /composer/capabilities?snapshot_id=…` | Searches the chosen snapshot. |
+| `POST /composer/compose` | Validates the draft and returns graph, decisions and diagnostics. Browser requests use `save: false` and the core's default policy context. |
 | `GET /api/composer/capabilities?query=report&status=active` | Accepts optional query, owner, layer and status filters. Returns the snapshot ID and matching summaries when an authorized snapshot is supplied. |
 | `GET /healthz` | Returns process liveness. |
 | `GET /readyz` | Returns database readiness or a structured 503 response. |
@@ -22,7 +25,9 @@ A discovery request without configured registry access returns HTTP 503 with cod
 
 Open **Service status** in the Composer tab to run the workspace and database probes and copy the last discovery request ID for troubleshooting. These probes report local service health. Registry access is checked through discovery.
 
-The **Your draft** panel mirrors the objective and shows the next action. Use **View capability details** to inspect available inputs, outputs, dependencies, authority limits and health. Contract fields are optional until mapped from an approved source. Missing fields are shown as unavailable, and empty declarations are shown as none declared.
+The **Your draft** panel mirrors the objective and shows the next action. Capability details are read from core manifests. Draft requests specify capability IDs. The selector resolves versions and shows them in the review. The [local core validation capture](../evidence/demo/core-validation.json) verifies snapshot discovery, a valid dependency chain, a structured missing-dependency rejection and unsaved validation over HTTP.
+
+Use this build on loopback with approved local test data. Snapshot ingestion and core routes still require BIQOS identity and server-derived authorization before staging exposure. The browser adds no permissions. Saved revisions, compare and export work in the core API and still need their UI.
 
 ## Integration and release status
 
@@ -30,7 +35,7 @@ The **Your draft** panel mirrors the objective and shows the next action. Use **
 | --- | --- | --- |
 | Discovery UI, API and search | Local and fixture-tested | Aryan maps the approved contract once supplied, then verifies a real scoped snapshot. |
 | Capability and Runtime Registry | Blocked | Registry owner is unconfirmed. Obtain approved API/SDK, fixture manifest, version semantics, and sandbox access. |
-| Selector, graph, validation and runtime configuration | Pending Rhugved | Agree on the engine contract and wire UI and API once the engine is reviewable. |
+| Selector, graph, validation and runtime configuration | Core integrated locally | Aryan still needs to connect saved revisions, comparison and export to the UI. |
 | BIQOS/CXO identity and catalogue | Blocked | BIQOS owner provides staging access, tenant/jurisdiction rules, and the approved catalogue entry point. |
 | TANTRA and TMS/GC/MDU | Blocked | Confirm approved handoff and authority inputs with Rhugved and the relevant service owners. |
 | Bucket and Replay | Blocked | Evidence and replay owners supply the approved write/read interfaces and sandbox access. |
@@ -46,7 +51,7 @@ Reviewed 2026-12-29. Release is blocked. The next checkpoint is the first workin
 
 | Gate | Status | Owner and evidence needed |
 | --- | --- | --- |
-| Core function | Not complete | Rhugved supplies the selector, graph, compatibility and configuration contracts and tests. Aryan connects the UI and verifies validation, save/reopen, revision comparison and export. |
+| Core function | Local validation integrated | Aryan verifies the UI for save/reopen, revision comparison and export. Live snapshot discovery and BIQOS authorization remain blocked. |
 | BIQOS/CXO and discovery | Blocked | BIQOS and registry owners supply staging access and registered inventory. Aryan captures catalogue entry, scoped discovery, and denied and cross-tenant cases. |
 | Niyantran and Pravah | Blocked | Raj and Rayyan/Alay verify composition status, telemetry and correlated references in their staging views. |
 | TANTRA handoff | Blocked | TANTRA and Composer owners record accepted and rejected handoffs using the approved interface and validated configuration. |

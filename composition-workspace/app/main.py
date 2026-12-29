@@ -9,7 +9,7 @@ from sqlmodel import Session
 
 from app.database import get_session, init_db
 from app.request_logging import RequestLoggingMiddleware
-from app.routers import capabilities, coordination, dashboard, documents, users
+from app.routers import capabilities, composer, coordination, dashboard, documents, users
 
 
 @asynccontextmanager
@@ -35,6 +35,7 @@ app.include_router(documents.router)
 app.include_router(coordination.router)
 app.include_router(dashboard.router)
 app.include_router(capabilities.router)
+app.include_router(composer.router)
 
 
 @app.get("/healthz", tags=["Operations"])

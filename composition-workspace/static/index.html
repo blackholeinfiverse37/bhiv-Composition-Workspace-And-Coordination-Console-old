@@ -6,7 +6,7 @@
 <title>Agent Composer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=draft-review" />
+<link rel="stylesheet" href="style.css?v=core-validation" />
 </head>
 <body>
 
@@ -124,6 +124,11 @@
         </section>
         <section class="composer-card composer-discovery" aria-labelledby="discoveryHeading">
           <h2 id="discoveryHeading">Find capabilities</h2>
+          <div class="composer-snapshot">
+            <label for="registrySnapshot">Registry snapshot</label>
+            <select id="registrySnapshot" disabled></select>
+            <button id="reloadSnapshots" class="btn-ghost" type="button">Refresh</button>
+          </div>
           <form id="capabilitySearch" class="capability-search">
             <label for="capabilityQuery">Search by name, ID, or purpose</label>
             <div class="capability-search-row">
@@ -135,7 +140,7 @@
               <div class="composer-filter-fields">
                 <label>Owner <input name="owner" /></label>
                 <label>Layer <input name="layer" /></label>
-                <label>Status <input name="status" /></label>
+                <label>Status <select name="status"><option value="">Any status</option><option>active</option><option>deprecated</option><option>unavailable</option></select></label>
               </div>
             </details>
           </form>
@@ -153,7 +158,13 @@
           </dl>
           <ul id="compositionSelection" class="capability-results" aria-label="Selected capabilities"></ul>
           <p id="draftNextStep" class="composer-notice" role="status">Start by writing your goal.</p>
+          <button id="validateDraft" class="btn-primary draft-validate" type="button" disabled>Validate draft</button>
         </aside>
+        <section id="compositionReview" class="composer-card composer-objective" aria-labelledby="compositionReviewHeading" hidden>
+          <h2 id="compositionReviewHeading">Validation results</h2>
+          <p id="compositionReviewStatus" class="composer-notice" role="status"></p>
+          <div id="compositionReviewDetails"></div>
+        </section>
       </div>
       <details class="composer-operations">
         <summary>Service status</summary>
@@ -195,6 +206,6 @@
   </div>
 </div>
 
-<script src="app.js?v=draft-review"></script>
+<script src="app.js?v=core-validation"></script>
 </body>
 </html>

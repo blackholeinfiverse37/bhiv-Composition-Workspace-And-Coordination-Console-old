@@ -56,7 +56,7 @@ function switchMode(mode) {
   document.querySelectorAll(".view").forEach((v) => v.classList.remove("active"));
   document.getElementById(`view-${mode}`).classList.add("active");
   if (mode === "console") loadConsole();
-  if (mode === "composer") loadCapabilities();
+  if (mode === "composer") loadRegistrySnapshots();
 }
 
 document.querySelectorAll(".mode-btn").forEach((btn) => {
@@ -71,14 +71,24 @@ const selectionStatus = document.getElementById("selectionStatus");
 const compositionObjective = document.getElementById("compositionObjective");
 const draftObjective = document.getElementById("draftObjective");
 const draftNextStep = document.getElementById("draftNextStep");
+const snapshotPicker = document.getElementById("registrySnapshot");
+const reloadSnapshots = document.getElementById("reloadSnapshots");
+const validateDraft = document.getElementById("validateDraft");
+const compositionReview = document.getElementById("compositionReview");
+const compositionReviewStatus = document.getElementById("compositionReviewStatus");
+const compositionReviewDetails = document.getElementById("compositionReviewDetails");
 const discoveryRequestId = document.getElementById("discoveryRequestId");
 const refreshComposerHealth = document.getElementById("refreshComposerHealth");
 const selectedCapabilities = new Map();
 let capabilityRequest;
-let registrySnapshotId;
+let validationRequest;
+let registrySnapshotId = "";
 
-function capabilityKey(capability) {
-  return JSON.stringify([capability.capability_id, capability.version]);
+function clearValidation() {
+  validationRequest?.abort();
+  validationRequest = undefined;
+  compositionReview.hidden = true;
+  compositionReviewDetails.replaceChildren();
 }
 
 function updateDraftReview() {
@@ -89,11 +99,15 @@ function updateDraftReview() {
   } else if (selectedCapabilities.size === 0) {
     draftNextStep.textContent = "Search the registry and add a capability to your draft.";
   } else {
-    draftNextStep.textContent = "Draft assembled. Compatibility and dependencies still need validation.";
+    draftNextStep.textContent = "Validate the draft to see the resolved versions and dependencies.";
   }
+  validateDraft.disabled = !objective || !selectedCapabilities.size || !registrySnapshotId || Boolean(validationRequest);
 }
 
-compositionObjective.addEventListener("input", updateDraftReview);
+compositionObjective.addEventListener("input", () => {
+  clearValidation();
+  updateDraftReview();
+});
 
 function renderCompositionSelection(message) {
   compositionSelection.replaceChildren();
@@ -101,13 +115,14 @@ function renderCompositionSelection(message) {
     const item = document.createElement("li");
     const title = document.createElement("strong");
     const remove = document.createElement("button");
-    title.textContent = `${capability.name} (${capability.version})`;
+    title.textContent = capability.name;
     remove.className = "btn-ghost";
     remove.type = "button";
     remove.textContent = "Remove";
-    remove.setAttribute("aria-label", `Remove ${capability.name} version ${capability.version}`);
+    remove.setAttribute("aria-label", `Remove ${capability.name}`);
     remove.addEventListener("click", () => {
       selectedCapabilities.delete(key);
+      clearValidation();
       renderCompositionSelection();
     });
     item.append(title, document.createElement("br"), remove);
@@ -136,11 +151,12 @@ function renderCapabilityDetails(capability) {
   const fields = [
     ["Capability ID", capability.capability_id],
     ["Version", capability.version],
-    ["Health", capability.details?.health],
-    ["Inputs", capability.details?.inputs],
-    ["Outputs", capability.details?.outputs],
-    ["Dependencies", capability.details?.dependencies],
-    ["Authority limits", capability.details?.authority_limits],
+    ["Status", capability.status],
+    ["Interfaces", capability.interfaces.map(item => `${item.name} · ${item.kind} · ${item.version}`)],
+    ["Dependencies", capability.dependencies.map(item => `${item.capability_id} ${item.version_constraint}${item.optional ? " (optional)" : ""}`)],
+    ["Allowed actions", capability.authority_limits.owned_actions],
+    ["Prohibited actions", capability.authority_limits.prohibited_actions],
+    ["Required permissions", capability.authority_limits.required_permissions],
   ];
   const list = document.createElement("dl");
   for (const [label, value] of fields) {
@@ -155,6 +171,109 @@ function renderCapabilityDetails(capability) {
   panel.append(list);
   return panel;
 }
+
+async function loadRegistrySnapshots() {
+  if (reloadSnapshots.disabled) return;
+  reloadSnapshots.disabled = true;
+  try {
+    const snapshots = await fetchJSON("/composer/snapshots", { cache: "no-store" });
+    snapshotPicker.replaceChildren();
+    for (const snapshot of snapshots) {
+      const option = document.createElement("option");
+      option.value = snapshot.snapshot_id;
+      option.textContent = `${snapshot.snapshot_id} · ${snapshot.source}`;
+      snapshotPicker.append(option);
+    }
+    if (snapshots.some(snapshot => snapshot.snapshot_id === registrySnapshotId)) {
+      snapshotPicker.value = registrySnapshotId;
+    }
+    snapshotPicker.disabled = snapshots.length === 0;
+    selectRegistrySnapshot();
+  } catch {
+    capabilityStatus.dataset.state = "warning";
+    capabilityStatus.textContent = "Could not load registry snapshots. Check the Composer service and refresh.";
+  } finally {
+    reloadSnapshots.disabled = false;
+  }
+}
+
+function selectRegistrySnapshot() {
+  if (registrySnapshotId !== snapshotPicker.value) {
+    registrySnapshotId = snapshotPicker.value;
+    const cleared = selectedCapabilities.size > 0;
+    selectedCapabilities.clear();
+    clearValidation();
+    renderCompositionSelection(cleared ? "Snapshot changed. Add capabilities from the new snapshot." : undefined);
+  }
+  loadCapabilities();
+}
+
+snapshotPicker.addEventListener("change", selectRegistrySnapshot);
+reloadSnapshots.addEventListener("click", loadRegistrySnapshots);
+
+function appendReviewGroup(title, items) {
+  if (!items.length) return;
+  const group = document.createElement("details");
+  group.className = "composition-result-group";
+  const label = document.createElement("summary");
+  label.textContent = title;
+  const list = document.createElement("ol");
+  for (const text of items) {
+    const item = document.createElement("li");
+    item.textContent = text;
+    list.append(item);
+  }
+  group.append(label, list);
+  compositionReviewDetails.append(group);
+}
+
+validateDraft.addEventListener("click", async () => {
+  if (validateDraft.disabled) return;
+  clearValidation();
+  const controller = new AbortController();
+  validationRequest = controller;
+  updateDraftReview();
+  compositionReview.hidden = false;
+  compositionReviewStatus.dataset.state = "loading";
+  compositionReviewStatus.textContent = "Validating your draft…";
+  const objective = compositionObjective.value.trim();
+  try {
+    const config = await fetchJSON("/composer/compose", {
+      method: "POST",
+      signal: controller.signal,
+      body: JSON.stringify({
+        snapshot_id: registrySnapshotId,
+        save: false,
+        objective: {
+          title: objective,
+          description: objective,
+          required_capabilities: [...selectedCapabilities.keys()].sort(),
+        },
+      }),
+    });
+    if (controller.signal.aborted) return;
+    compositionReviewStatus.dataset.state = config.is_valid ? "ready" : "warning";
+    compositionReviewStatus.textContent = config.is_valid
+      ? "Draft passed validation."
+      : "Draft needs changes. Review the issues below.";
+    const graph = config.graph;
+    appendReviewGroup("Validation issues", config.diagnostics.map(issue => issue.message));
+    appendReviewGroup("Resolved capabilities", graph.nodes.map(node => `${node.name} · ${node.version} · ${node.selection_role === "primary" ? "Primary" : "Dependency"}`));
+    appendReviewGroup("Dependency links", graph.edges.map(edge => `${edge.source} requires ${edge.target} ${edge.version_constraint}${edge.optional ? " (optional)" : ""}`));
+    appendReviewGroup("Dependency order", graph.execution_order);
+    appendReviewGroup("Selection decisions", config.decisions.map(decision => `${decision.capability_id} ${decision.version} · ${decision.explanation}`));
+    compositionReviewDetails.querySelector("details")?.setAttribute("open", "");
+  } catch {
+    if (controller.signal.aborted) return;
+    compositionReviewStatus.dataset.state = "warning";
+    compositionReviewStatus.textContent = "Could not validate this draft. Check the selected snapshot and try again.";
+  } finally {
+    if (validationRequest === controller) {
+      validationRequest = undefined;
+      updateDraftReview();
+    }
+  }
+});
 
 capabilitySearch.addEventListener("submit", (event) => {
   event.preventDefault();
@@ -192,13 +311,24 @@ async function loadCapabilities() {
   const request = new AbortController();
   capabilityRequest = request;
   const params = new URLSearchParams(new FormData(capabilitySearch));
+  for (const [key, value] of [...params]) {
+    if (!value.trim()) params.delete(key);
+  }
   capabilityResults.replaceChildren();
+  if (!registrySnapshotId) {
+    capabilityStatus.dataset.state = "warning";
+    capabilityStatus.textContent = "No registry snapshot is available. Ask your registry operator to load an approved snapshot, then select Refresh.";
+    return;
+  }
+  params.set("snapshot_id", registrySnapshotId);
+  params.set("tenant_id", "default");
+  params.set("jurisdiction", "global");
   capabilityStatus.dataset.state = "loading";
   capabilityStatus.textContent = "Loading capabilities…";
   discoveryRequestId.textContent = "Request in progress";
 
   try {
-    const response = await fetch(`${API}/api/composer/capabilities?${params}`, {
+    const response = await fetch(`${API}/composer/capabilities?${params}`, {
       signal: request.signal,
     });
     if (request.signal.aborted) return;
@@ -215,13 +345,9 @@ async function loadCapabilities() {
     }
     if (!response.ok) throw new Error("Capability search failed");
 
-    const snapshot = await response.json();
+    const capabilities = await response.json();
     if (request.signal.aborted) return;
-    const snapshotChanged = registrySnapshotId !== snapshot.snapshot_id;
-    const clearedSelection = snapshotChanged && selectedCapabilities.size > 0;
-    if (snapshotChanged) selectedCapabilities.clear();
-    registrySnapshotId = snapshot.snapshot_id;
-    for (const capability of snapshot.capabilities) {
+    for (const capability of capabilities) {
       const item = document.createElement("li");
       const name = document.createElement("strong");
       const metadata = document.createElement("p");
@@ -232,9 +358,10 @@ async function loadCapabilities() {
       purpose.textContent = capability.purpose;
       select.className = "btn-ghost";
       select.type = "button";
-      select.dataset.capabilityKey = capabilityKey(capability);
+      select.dataset.capabilityKey = capability.capability_id;
       select.addEventListener("click", () => {
         selectedCapabilities.set(select.dataset.capabilityKey, capability);
+        clearValidation();
         renderCompositionSelection();
       });
       item.append(name, metadata, purpose, select);
@@ -242,13 +369,11 @@ async function loadCapabilities() {
       capabilityResults.append(item);
     }
     capabilityStatus.dataset.state = "ready";
-    const count = snapshot.capabilities.length;
+    const count = capabilities.length;
     capabilityStatus.textContent = count
-      ? `${count} ${count === 1 ? "capability" : "capabilities"} found · Snapshot ${snapshot.snapshot_id}`
+      ? `${count} ${count === 1 ? "version" : "versions"} found. Validation resolves the version for each requested capability.`
       : "No capabilities match. Try a shorter search or clear a filter.";
-    renderCompositionSelection(clearedSelection
-      ? "Registry snapshot changed. Select capability versions from the new snapshot."
-      : undefined);
+    renderCompositionSelection();
   } catch {
     if (request.signal.aborted) return;
     capabilityResults.replaceChildren();
@@ -589,4 +714,4 @@ workspaceUser.then(loadDocuments).catch(() => {
   status.textContent = "Could not load documents. Refresh to retry.";
   status.hidden = false;
 });
-loadCapabilities();
+loadRegistrySnapshots();
