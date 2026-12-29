@@ -3,7 +3,7 @@ from fastapi import FastAPI
 from fastapi.staticfiles import StaticFiles
 
 from app.database import init_db
-from app.routers import coordination, dashboard, documents, users
+from app.routers import composer, coordination, dashboard, documents, users
 
 
 @asynccontextmanager
@@ -27,5 +27,6 @@ app.include_router(users.router)
 app.include_router(documents.router)
 app.include_router(coordination.router)
 app.include_router(dashboard.router)
+app.include_router(composer.router)
 
 app.mount("/", StaticFiles(directory="static", html=True), name="static")

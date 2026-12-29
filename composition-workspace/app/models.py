@@ -74,3 +74,41 @@ class ActivityLog(SQLModel, table=True):
     action: str
     details: str = Field(default="")
     timestamp: datetime = Field(default_factory=datetime.utcnow)
+
+
+class RegistrySnapshotRecord(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    snapshot_id: str = Field(index=True, unique=True)
+    source: str = Field(default="authoritative_registry")
+    snapshot_hash: str = Field(index=True)
+    manifest_count: int = Field(default=0)
+    payload_json: str
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CompositionRecord(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    composition_uid: str = Field(index=True, unique=True)
+    title: str
+    objective_json: str
+    policy_json: str
+    current_version: int = Field(default=1)
+    latest_valid: bool = Field(default=False)
+    tenant_id: str = Field(default="default", index=True)
+    actor: str = Field(default="system")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
+    updated_at: datetime = Field(default_factory=datetime.utcnow)
+
+
+class CompositionRevision(SQLModel, table=True):
+    id: Optional[int] = Field(default=None, primary_key=True)
+    composition_id: int = Field(foreign_key="compositionrecord.id", index=True)
+    version_number: int
+    snapshot_id: str
+    snapshot_hash: str
+    config_hash: str
+    graph_hash: str
+    is_valid: bool
+    config_json: str
+    created_by: str = Field(default="system")
+    created_at: datetime = Field(default_factory=datetime.utcnow)
