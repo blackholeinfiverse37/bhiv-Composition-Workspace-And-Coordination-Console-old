@@ -1,0 +1,37 @@
+# Agent Composer review packet
+
+Scope is Aryan's local implementation, integration preparation, testing and deployment handover against baseline `672668b`. The repository starts as a FastAPI and SQLite coordination workspace. The Composer tab shares its static shell. Discovery reads a versioned snapshot supplied by the authorized registry dependency. The browser can assemble a temporary objective and capability selection from one snapshot.
+
+## Run and review
+
+1. Follow the [startup guide](../README.md). Start from `composition-workspace`.
+2. Open the workspace and select **Composer**. Enter an objective and search. In the default standalone environment, the registry-unavailable message is expected.
+3. Run `python -B -m pytest -q --disable-warnings` from `composition-workspace`. The current result is 35 passed. The suite covers discovery ordering, filters, empty results, fixture-backed API results, unavailable access, database failure and request ID correlation.
+4. Run `node --check static/app.js` from the same directory. See the [demo guide](../evidence/demo/README.md) for local HTTP proof and its scope.
+
+## Entry points
+
+| Entry point | Behavior |
+| --- | --- |
+| `GET /` | Serves the workspace with the Composer tab. |
+| `GET /api/composer/capabilities?query=report&status=active` | Accepts optional query, owner, layer and status filters. Returns the snapshot ID and matching summaries when an authorized snapshot is supplied. |
+| `GET /healthz` | Returns process liveness. |
+| `GET /readyz` | Returns database readiness or a structured 503 response. |
+
+A discovery request without configured registry access returns HTTP 503 with code `capability_registry_unavailable`. Use the `X-Request-ID` response header to find the corresponding structured log. Browser searches display empty, loading, denied and unavailable states. Unsaved selections clear when discovery returns a different registry snapshot.
+
+## Integration and release status
+
+| Area | Status | Dependency and next action |
+| --- | --- | --- |
+| Discovery UI, API and search | Local and fixture-tested | Aryan maps the approved contract once supplied, then verifies a real scoped snapshot. |
+| Capability and Runtime Registry | Blocked | Registry owner is unconfirmed. Obtain approved API/SDK, fixture manifest, version semantics, and sandbox access. |
+| Selector, graph, validation and runtime configuration | Pending Rhugved | Agree on the engine contract and wire UI and API once the engine is reviewable. |
+| BIQOS/CXO identity and catalogue | Blocked | BIQOS owner provides staging access, tenant/jurisdiction rules, and the approved catalogue entry point. |
+| TANTRA and TMS/GC/MDU | Blocked | Confirm approved handoff and authority inputs with Rhugved and the relevant service owners. |
+| Bucket and Replay | Blocked | Evidence and replay owners supply the approved write/read interfaces and sandbox access. |
+| InsightFlow and Pravah | Blocked | Confirm lifecycle event and correlation contracts with owners, including Rayyan/Alay for Pravah. |
+| Niyantran Kendra | Blocked | Raj and the Composer team agree on state and evidence linkage and verify it in staging. |
+| Docker packaging | Written, build unverified | Docker daemon was unavailable. Build, start and verify the image on a Docker-enabled host. |
+
+The [code packet index](../code_packets/README.md) maps local work and remaining dependencies. The local HTTP smoke run uses temporary SQLite and includes no live ecosystem proof. Review the tracked development database separately from source changes before preparing a PR.

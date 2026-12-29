@@ -45,12 +45,39 @@ The Composition Workspace & Coordination Console is a web-based document managem
 
 The Composition Workspace & Coordination Console provides an effective solution for collaborative document editing and project coordination. By integrating document versioning, task management, commenting, and analytics into one application, the system improves workflow efficiency, enhances collaboration, and ensures better project tracking. The modular FastAPI architecture also makes the project scalable and easy to maintain.
 
-# How to run :-
+# How to run
 
-Step 1 - 
+From the repository root, run these commands:
 
-Install Dependencies - pip install -r requirements.txt
+```powershell
+cd composition-workspace
+python -m pip install -r requirements.txt
+python -m uvicorn app.main:app --reload --port 8000 --no-access-log
+```
 
-Step 2 - 
+Open http://127.0.0.1:8000. If port 8000 is in use, use port 8001 in both the command and the URL.
 
-Start the Server - uvicorn app.main:app --reload --port 8000
+## Run in Docker
+
+From the repository root, build and run the image with a persistent SQLite volume:
+
+```powershell
+docker build -t bhiv-composer:local ./composition-workspace
+docker volume create bhiv-composer-data
+docker run --rm --name bhiv-composer -p 127.0.0.1:8001:8000 -v bhiv-composer-data:/data bhiv-composer:local
+```
+
+Open http://127.0.0.1:8001. Choose another host port if 8001 is in use.
+Use `/healthz` for process liveness and `/readyz` for workspace database
+readiness. Verify registry access separately through the Composer discovery API.
+
+Responses handled by the app include an `X-Request-ID` header. Use it to look
+up the structured request log, which includes the route template, status code,
+and duration. Keep Uvicorn's access log disabled to omit raw URLs and query strings
+from the documented startup paths.
+
+## Composer handover
+
+- [Review packet](review_packets/REVIEW_PACKET.md)
+- [Code packet index](code_packets/README.md)
+- [Local demo and HTTP evidence](evidence/demo/README.md)

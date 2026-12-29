@@ -1,0 +1,72 @@
+{
+  "scope": "local HTTP smoke, isolated SQLite",
+  "requests": [
+    {
+      "path": "/",
+      "status": 200,
+      "request_id": "eabf144cfec64d85aaa51031ae134d39",
+      "body": {
+        "composer_tab_present": true
+      },
+      "log": {
+        "event": "http_request",
+        "request_id": "eabf144cfec64d85aaa51031ae134d39",
+        "method": "GET",
+        "route": null,
+        "status_code": 200,
+        "duration_ms": 18.02
+      }
+    },
+    {
+      "path": "/healthz",
+      "status": 200,
+      "request_id": "d226baa40dc94b7db183bdb1ddfdca7f",
+      "body": {
+        "status": "ok"
+      },
+      "log": {
+        "event": "http_request",
+        "request_id": "d226baa40dc94b7db183bdb1ddfdca7f",
+        "method": "GET",
+        "route": "/healthz",
+        "status_code": 200,
+        "duration_ms": 0.51
+      }
+    },
+    {
+      "path": "/readyz",
+      "status": 200,
+      "request_id": "771687d40b68464abb44df6dca3b61ee",
+      "body": {
+        "status": "ready"
+      },
+      "log": {
+        "event": "http_request",
+        "request_id": "771687d40b68464abb44df6dca3b61ee",
+        "method": "GET",
+        "route": "/readyz",
+        "status_code": 200,
+        "duration_ms": 1.67
+      }
+    },
+    {
+      "path": "/api/composer/capabilities",
+      "status": 503,
+      "request_id": "120f752543ef44c0bea240846ba04cf2",
+      "body": {
+        "detail": {
+          "code": "capability_registry_unavailable",
+          "message": "Authorized capability registry access is not configured."
+        }
+      },
+      "log": {
+        "event": "http_request",
+        "request_id": "120f752543ef44c0bea240846ba04cf2",
+        "method": "GET",
+        "route": "/api/composer/capabilities",
+        "status_code": 503,
+        "duration_ms": 0.5
+      }
+    }
+  ]
+}

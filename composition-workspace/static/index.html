@@ -19,6 +19,7 @@
     <button class="mode-btn active" data-mode="workspace" role="tab" aria-selected="true">Workspace</button>
     <span class="switch-lever" id="switchLever"></span>
     <button class="mode-btn" data-mode="console" role="tab" aria-selected="false">Console</button>
+    <button class="mode-btn" data-mode="composer" role="tab" aria-selected="false" aria-controls="view-composer" id="composerTab">Composer</button>
   </div>
 </header>
 
@@ -105,6 +106,29 @@
         <ul id="activityFeed" class="activity-feed"></ul>
       </div>
 
+    </div>
+  </section>
+
+  <section id="view-composer" class="view" role="tabpanel" aria-labelledby="composerTab">
+    <div class="capability-browser">
+      <h2>Composition draft</h2>
+      <label class="composition-objective">
+        Objective
+        <textarea id="compositionObjective" rows="3" placeholder="Describe what you want to compose"></textarea>
+      </label>
+      <h3>Selected capabilities</h3>
+      <p id="selectionStatus" role="status">No capabilities selected.</p>
+      <ul id="compositionSelection" class="capability-results"></ul>
+      <h2>Capability discovery</h2>
+      <form id="capabilitySearch" class="capability-search">
+        <label>Search capabilities <input name="query" type="search" /></label>
+        <label>Owner <input name="owner" /></label>
+        <label>Layer <input name="layer" /></label>
+        <label>Status <input name="status" /></label>
+        <button class="btn-primary" type="submit">Search</button>
+      </form>
+      <p id="capabilityStatus" role="status"></p>
+      <ul id="capabilityResults" class="capability-results"></ul>
     </div>
   </section>
 

@@ -1,9 +1,15 @@
 from contextlib import asynccontextmanager
-from fastapi import FastAPI
-from fastapi.staticfiles import StaticFiles
+from typing import Annotated
 
-from app.database import init_db
-from app.routers import coordination, dashboard, documents, users
+from fastapi import Depends, FastAPI, HTTPException
+from fastapi.staticfiles import StaticFiles
+from sqlalchemy import text
+from sqlalchemy.exc import SQLAlchemyError
+from sqlmodel import Session
+
+from app.database import get_session, init_db
+from app.request_logging import RequestLoggingMiddleware
+from app.routers import capabilities, coordination, dashboard, documents, users
 
 
 @asynccontextmanager
@@ -22,10 +28,30 @@ app = FastAPI(
     version="1.0.0",
     lifespan=lifespan,
 )
+app.add_middleware(RequestLoggingMiddleware)
 
 app.include_router(users.router)
 app.include_router(documents.router)
 app.include_router(coordination.router)
 app.include_router(dashboard.router)
+app.include_router(capabilities.router)
+
+
+@app.get("/healthz", tags=["Operations"])
+def liveness() -> dict[str, str]:
+    return {"status": "ok"}
+
+
+@app.get("/readyz", tags=["Operations"])
+def readiness(session: Annotated[Session, Depends(get_session)]) -> dict[str, str]:
+    try:
+        session.execute(text("SELECT 1"))
+    except SQLAlchemyError as exc:
+        raise HTTPException(
+            status_code=503,
+            detail={"code": "database_unavailable", "message": "Workspace database is unavailable."},
+        ) from exc
+    return {"status": "ready"}
+
 
 app.mount("/", StaticFiles(directory="static", html=True), name="static")

@@ -94,6 +94,49 @@ button, input, select, textarea { font-family: inherit; font-size: 14px; }
 .view { display: none; height: 100%; }
 .view.active { display: flex; }
 
+#view-composer { overflow: auto; }
+.capability-browser {
+  width: min(100%, 980px);
+  margin: 0 auto;
+  padding: 24px;
+  overflow-wrap: anywhere;
+}
+.capability-search {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 12px;
+}
+.capability-search label { display: grid; gap: 6px; font-size: 13px; }
+.composition-objective { display: grid; gap: 6px; font-size: 13px; }
+.capability-search input, .composition-objective textarea {
+  padding: 8px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+  color: var(--text-light);
+}
+.capability-search input { width: min(170px, 100%); }
+.composition-objective textarea { width: 100%; resize: vertical; }
+.capability-results button { margin-top: 10px; }
+.capability-results { list-style: none; margin: 0; padding: 0; }
+.capability-results li {
+  padding: 16px;
+  border: 1px solid var(--rule);
+  border-radius: var(--radius);
+  background: var(--panel);
+  margin-bottom: 8px;
+}
+.capability-results p { margin: 6px 0 0; }
+.capability-results p:first-of-type { color: var(--text-dim); font-size: 13px; }
+
+@media (max-width: 620px) {
+  .topbar { flex-wrap: wrap; gap: 10px; }
+  .mode-switch { gap: 2px; max-width: 100%; flex-wrap: wrap; }
+  .mode-btn { padding-inline: 8px; }
+  #view-composer { height: auto; }
+}
+
 /* ============ Workspace: doc list ============ */
 .doc-list-panel {
   width: 280px;
