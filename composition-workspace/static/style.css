@@ -129,6 +129,10 @@ button, input, select, textarea { font-family: inherit; font-size: 14px; }
 }
 .capability-results p { margin: 6px 0 0; }
 .capability-results p:first-of-type { color: var(--text-dim); font-size: 13px; }
+.composer-operations { margin-top: 24px; padding: 16px; border: 1px solid var(--rule); }
+.composer-operations summary { cursor: pointer; }
+.composer-operations dl { display: grid; grid-template-columns: auto 1fr; gap: 8px 16px; }
+.composer-operations dd { margin: 0; overflow-wrap: anywhere; }
 
 @media (max-width: 620px) {
   .topbar { flex-wrap: wrap; gap: 10px; }

@@ -68,6 +68,8 @@ const capabilityStatus = document.getElementById("capabilityStatus");
 const capabilityResults = document.getElementById("capabilityResults");
 const compositionSelection = document.getElementById("compositionSelection");
 const selectionStatus = document.getElementById("selectionStatus");
+const discoveryRequestId = document.getElementById("discoveryRequestId");
+const refreshComposerHealth = document.getElementById("refreshComposerHealth");
 const selectedCapabilities = new Map();
 let capabilityRequest;
 let registrySnapshotId;
@@ -111,6 +113,32 @@ capabilitySearch.addEventListener("submit", (event) => {
   loadCapabilities();
 });
 
+refreshComposerHealth.addEventListener("click", async () => {
+  refreshComposerHealth.disabled = true;
+  try {
+    await Promise.all([
+      checkComposerHealth("/healthz", "workspaceHealth", "Running"),
+      checkComposerHealth("/readyz", "workspaceReadiness", "Ready"),
+    ]);
+  } finally {
+    refreshComposerHealth.disabled = false;
+  }
+});
+
+async function checkComposerHealth(path, fieldId, healthyStatus) {
+  const field = document.getElementById(fieldId);
+  field.textContent = "Checking…";
+  try {
+    const response = await fetch(API + path, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    field.textContent = response.ok ? healthyStatus : "Unavailable";
+  } catch {
+    field.textContent = "Could not reach workspace";
+  }
+}
+
 async function loadCapabilities() {
   capabilityRequest?.abort();
   const request = new AbortController();
@@ -118,12 +146,14 @@ async function loadCapabilities() {
   const params = new URLSearchParams(new FormData(capabilitySearch));
   capabilityResults.replaceChildren();
   capabilityStatus.textContent = "Loading capabilities…";
+  discoveryRequestId.textContent = "Request in progress";
 
   try {
     const response = await fetch(`${API}/api/composer/capabilities?${params}`, {
       signal: request.signal,
     });
     if (request.signal.aborted) return;
+    discoveryRequestId.textContent = response.headers.get("x-request-id") || "Unavailable";
     if (response.status === 503) {
       capabilityStatus.textContent = "The capability registry is unavailable. Try again later.";
       return;
@@ -168,6 +198,7 @@ async function loadCapabilities() {
   } catch {
     if (request.signal.aborted) return;
     capabilityResults.replaceChildren();
+    discoveryRequestId.textContent = "Unavailable";
     capabilityStatus.textContent = "Could not load capabilities. Try again.";
   }
 }

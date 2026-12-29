@@ -129,6 +129,18 @@
       </form>
       <p id="capabilityStatus" role="status"></p>
       <ul id="capabilityResults" class="capability-results"></ul>
+      <details class="composer-operations">
+        <summary>Service status</summary>
+        <dl>
+          <dt>Workspace</dt>
+          <dd id="workspaceHealth">Not checked</dd>
+          <dt>Database</dt>
+          <dd id="workspaceReadiness">Not checked</dd>
+          <dt>Last discovery request ID</dt>
+          <dd id="discoveryRequestId">No request yet</dd>
+        </dl>
+        <button id="refreshComposerHealth" class="btn-ghost" type="button">Check service status</button>
+      </details>
     </div>
   </section>
 

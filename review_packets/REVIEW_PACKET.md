@@ -20,6 +20,8 @@ Scope is Aryan's local implementation, integration preparation, testing and depl
 
 A discovery request without configured registry access returns HTTP 503 with code `capability_registry_unavailable`. Use the `X-Request-ID` response header to find the corresponding structured log. Browser searches display empty, loading, denied and unavailable states. Unsaved selections clear when discovery returns a different registry snapshot.
 
+Open **Service status** in the Composer tab to run the workspace and database probes and copy the last discovery request ID for troubleshooting. These probes report local service health. Registry access is checked through discovery.
+
 ## Integration and release status
 
 | Area | Status | Dependency and next action |
@@ -35,3 +37,17 @@ A discovery request without configured registry access returns HTTP 503 with cod
 | Docker packaging | Written, build unverified | Docker daemon was unavailable. Build, start and verify the image on a Docker-enabled host. |
 
 The [code packet index](../code_packets/README.md) maps local work and remaining dependencies. The local HTTP smoke run uses temporary SQLite and includes no live ecosystem proof. Review the tracked development database separately from source changes before preparing a PR.
+
+## Release gate review
+
+Reviewed 2026-12-29. Release is blocked. The next checkpoint is the first working session after the required interfaces and staging access are supplied. Owners still need to confirm delivery dates.
+
+| Gate | Status | Owner and evidence needed |
+| --- | --- | --- |
+| Core function | Not complete | Rhugved supplies the selector, graph, compatibility and configuration contracts and tests. Aryan connects the UI and verifies validation, save/reopen, revision comparison and export. |
+| BIQOS/CXO and discovery | Blocked | BIQOS and registry owners supply staging access and registered inventory. Aryan captures catalogue entry, scoped discovery, and denied and cross-tenant cases. |
+| Niyantran and Pravah | Blocked | Raj and Rayyan/Alay verify composition status, telemetry and correlated references in their staging views. |
+| TANTRA handoff | Blocked | TANTRA and Composer owners record accepted and rejected handoffs using the approved interface and validated configuration. |
+| Evidence and replay | Blocked | Bucket and Replay owners provide the integration paths. Aryan captures lifecycle evidence and one verified reconstruction. |
+| Production quality | Not complete | Aryan verifies the container on a Docker-enabled host. Composer and ecosystem owners verify metrics, live contract tests, tenant isolation and failure recovery in staging. |
+| Final handover | Not complete | Aryan adds integrated demo evidence. Rhugved approves technical acceptance, formal runtime identity and the release tag after the required gates pass. |
