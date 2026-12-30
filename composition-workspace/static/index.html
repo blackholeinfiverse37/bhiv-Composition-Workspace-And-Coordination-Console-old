@@ -193,7 +193,7 @@
         </details>
       </div>
       <details class="composer-operations">
-        <summary>Service status</summary>
+        <summary>Service status and integrations</summary>
         <dl>
           <dt>Workspace</dt>
           <dd id="workspaceHealth">Not checked</dd>
@@ -201,10 +201,21 @@
           <dd id="workspaceReadiness">Not checked</dd>
           <dt>Last discovery request ID</dt>
           <dd id="discoveryRequestId">No request yet</dd>
+          <dt>Last discovery outcome</dt>
+          <dd id="discoveryOutcome">No request yet</dd>
+          <dt>Latest snapshot recorded</dt>
+          <dd id="latestSnapshotTime">No snapshot loaded</dd>
+          <dt>Workspace access</dt>
+          <dd id="workspaceAccess">BIQOS identity is not connected</dd>
         </dl>
         <button id="refreshComposerHealth" class="btn-ghost" type="button">Check service status</button>
         <p id="integrationHealthStatus" role="status"></p>
         <dl id="integrationHealth"></dl>
+        <details>
+          <summary>About this capability</summary>
+          <p>Build and validate compositions before handing them to an approved executor.</p>
+          <p id="composerIdentity">Use Check service status to load the owner and version.</p>
+        </details>
       </details>
     </div>
   </section>
@@ -235,6 +246,6 @@
 </div>
 
 <script src="composition-graph.js"></script>
-<script src="app.js?v=dependency-graph"></script>
+<script src="app.js?v=operations"></script>
 </body>
 </html>

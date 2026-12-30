@@ -83,6 +83,7 @@ const saveCompositionForm = document.getElementById("saveCompositionForm");
 const saveCompositionTarget = document.getElementById("saveCompositionTarget");
 let validatedDraft;
 const discoveryRequestId = document.getElementById("discoveryRequestId");
+const discoveryOutcome = document.getElementById("discoveryOutcome");
 const refreshComposerHealth = document.getElementById("refreshComposerHealth");
 const selectedCapabilities = new Map();
 let capabilityRequest;
@@ -195,6 +196,13 @@ async function loadRegistrySnapshots() {
       fetchJSON("/composer/local-demo", { cache: "no-store" }).catch(() => null),
     ]);
     localDemoSnapshotId = demo?.snapshot_id || "";
+    const last = snapshots[0];
+    document.getElementById("latestSnapshotTime").textContent = last
+      ? `${last.snapshot_id} · ${last.created_at}`
+      : "No snapshots recorded";
+    document.getElementById("workspaceAccess").textContent = localDemoSnapshotId
+      ? "Local demo enabled · BIQOS identity unavailable"
+      : "BIQOS identity is not connected";
     snapshotPicker.replaceChildren();
     for (const snapshot of snapshots) {
       const option = document.createElement("option");
@@ -472,11 +480,25 @@ refreshComposerHealth.addEventListener("click", async () => {
       checkComposerHealth("/healthz", "workspaceHealth", "Running"),
       checkComposerHealth("/readyz", "workspaceReadiness", "Ready"),
       loadIntegrationHealth(),
+      loadComposerIdentity(),
     ]);
   } finally {
     refreshComposerHealth.disabled = false;
   }
 });
+
+async function loadComposerIdentity() {
+  const field = document.getElementById("composerIdentity");
+  try {
+    const identity = await fetchJSON("/composer/identity", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    field.textContent = `Owner: ${identity.owner} · Version: ${identity.version}`;
+  } catch {
+    field.textContent = "Capability identity unavailable.";
+  }
+}
 
 async function loadIntegrationHealth() {
   const status = document.getElementById("integrationHealthStatus");
@@ -541,6 +563,9 @@ async function loadCapabilities() {
   capabilityStatus.dataset.state = "loading";
   capabilityStatus.textContent = "Loading capabilities…";
   discoveryRequestId.textContent = "Request in progress";
+  discoveryOutcome.textContent = "Checking…";
+  const started = performance.now();
+  let outcome = "Connection failed";
 
   try {
     const response = await fetch(`${API}/composer/capabilities?${params}`, {
@@ -548,6 +573,7 @@ async function loadCapabilities() {
     });
     if (request.signal.aborted) return;
     discoveryRequestId.textContent = response.headers.get("x-request-id") || "Unavailable";
+    outcome = `HTTP ${response.status}`;
     if (response.status === 503) {
       capabilityStatus.dataset.state = "warning";
       capabilityStatus.textContent = "The capability registry is unavailable. You can still write your objective and retry the search when access is restored.";
@@ -595,6 +621,10 @@ async function loadCapabilities() {
     discoveryRequestId.textContent = "Unavailable";
     capabilityStatus.dataset.state = "warning";
     capabilityStatus.textContent = "Could not load capabilities. Try again.";
+  } finally {
+    if (!request.signal.aborted) {
+      discoveryOutcome.textContent = `${outcome} · ${Math.round(performance.now() - started)} ms`;
+    }
   }
 }
 
