@@ -360,3 +360,47 @@ def test_save_version_reproduce_compare_export_and_handoff(client):
     handoff = client.post("/composer/compositions/comp-research/handoff").json()
     assert handoff["status"] == "blocked"
     assert handoff["integration"] == "TANTRA / Workflow Executor"
+
+
+def test_live_registry_sync_blocked_when_unconfigured(client, monkeypatch):
+    monkeypatch.delenv("CAPABILITY_REGISTRY_URL", raising=False)
+    res = client.post("/composer/snapshots/sync")
+    assert res.status_code == 503
+    assert res.json()["detail"]["code"] == "capability_registry_unavailable"
+
+
+def test_live_registry_adapter_and_sync_with_mock_http(client, monkeypatch):
+    import httpx
+    from app.composer.adapters import HttpCapabilityRegistryAdapter
+
+    snap = _sample_snapshot("snap-live-01")
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(200, json=snap)
+    )
+
+    monkeypatch.setattr(
+        HttpCapabilityRegistryAdapter,
+        "from_env",
+        classmethod(
+            lambda cls: cls(
+                base_url="https://registry.bhiv.local",
+                auth_token="test-token",
+                transport=transport,
+            )
+        ),
+    )
+
+    health = client.get("/composer/health").json()
+    assert health["ecosystem_integrations"]["Capability Registry"] == "live_configured"
+
+    synced = client.post("/composer/snapshots/sync")
+    assert synced.status_code == 201
+    assert synced.json()["snapshot_id"] == "snap-live-01"
+    assert synced.json()["manifest_count"] == 3
+
+    discovered = client.get("/api/composer/capabilities?query=writer")
+    assert discovered.status_code == 200
+    data = discovered.json()
+    assert data["snapshot_id"] == "snap-live-01"
+    assert len(data["capabilities"]) == 1
+    assert data["capabilities"][0]["capability_id"] == "cap.doc.writer"

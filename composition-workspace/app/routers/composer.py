@@ -10,6 +10,10 @@ from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
+from app.composer.adapters import (
+    HttpCapabilityRegistryAdapter,
+    RegistryUnavailableError,
+)
 from app.composer.contracts import (
     CapabilityManifest,
     CapabilityStatus,
@@ -68,6 +72,11 @@ def get_runtime_identity():
 @router.get("/health")
 def composer_health():
     """Operational health & honest ecosystem integration status."""
+    registry_status = (
+        "live_configured"
+        if HttpCapabilityRegistryAdapter.from_env().is_configured()
+        else "snapshot_ingestion_only_live_endpoint_unconfigured"
+    )
     return {
         "status": "healthy",
         "service": "bhiv-sovereign-agent-composer",
@@ -76,7 +85,7 @@ def composer_health():
         "core_engine": "operational",
         "ecosystem_integrations": {
             "BIQOS / CXO Suite": "blocked_external_owner",
-            "Capability Registry": "snapshot_ingestion_only_live_endpoint_unconfigured",
+            "Capability Registry": registry_status,
             "Runtime Registry / Agent Fabric": "blocked_external_owner",
             "TANTRA / Workflow Executor": "blocked_live_endpoint_unconfigured",
             "TMS / GC / MDU": "blocked_external_owner",
@@ -96,6 +105,35 @@ def composer_readiness(session: Session = Depends(get_session)):
 
 
 # ---------- Registry Snapshots & Discovery ----------
+@router.post("/snapshots/sync", status_code=201)
+def sync_live_snapshot(
+    tenant_id: Optional[str] = Query(default=None),
+    jurisdiction: Optional[str] = Query(default=None),
+    session: Session = Depends(get_session),
+):
+    """Fetch and persist the latest RegistrySnapshot from the live Capability Registry."""
+    adapter = HttpCapabilityRegistryAdapter.from_env()
+    try:
+        snapshot = adapter.fetch_snapshot(
+            tenant_id=tenant_id,
+            jurisdiction=jurisdiction,
+            correlation_id=f"sync-{uuid.uuid4().hex[:12]}",
+        )
+    except RegistryUnavailableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    rec = save_snapshot(session, snapshot)
+    return {
+        "snapshot_id": rec.snapshot_id,
+        "source": rec.source,
+        "snapshot_hash": rec.snapshot_hash,
+        "manifest_count": rec.manifest_count,
+        "created_at": rec.created_at,
+    }
+
+
 @router.post("/snapshots", status_code=201)
 def ingest_snapshot(
     snapshot: RegistrySnapshot, session: Session = Depends(get_session)
