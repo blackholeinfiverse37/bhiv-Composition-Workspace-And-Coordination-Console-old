@@ -1,5 +1,9 @@
+import os
+
 from sqlmodel import SQLModel, Session, create_engine
-DATABASE_URL = "sqlite:///./composition_workspace.db"
+
+
+DATABASE_URL = os.getenv("COMPOSER_DATABASE_URL", "sqlite:///./composition_workspace.db")
 
 connect_args = {"check_same_thread": False}
 engine = create_engine(DATABASE_URL, echo=False, connect_args=connect_args)

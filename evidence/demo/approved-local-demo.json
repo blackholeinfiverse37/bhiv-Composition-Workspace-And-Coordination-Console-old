@@ -1,0 +1,82 @@
+{
+  "scope": "Approved local demo snapshot received from Rhugved. BIQOS staging unavailable.",
+  "snapshot_id": "snap-demo-2026-01",
+  "requests": [
+    {
+      "path": "/composer/local-demo",
+      "method": "GET",
+      "status": 404,
+      "request_id": "0abb1fd097f846869632346aee60cf5d"
+    },
+    {
+      "path": "/composer/snapshots",
+      "method": "GET",
+      "status": 200,
+      "request_id": "fd8018d976884fa9a406d6501fb8a8c5"
+    },
+    {
+      "path": "/composer/local-demo",
+      "method": "GET",
+      "status": 200,
+      "request_id": "771d762e659848188d5cf5337589fa58"
+    },
+    {
+      "path": "/composer/local-demo",
+      "method": "GET",
+      "status": 404,
+      "request_id": "2493b83884dd49199c53196098ae9433"
+    },
+    {
+      "path": "/composer/snapshots",
+      "method": "GET",
+      "status": 200,
+      "request_id": "ffdf304644ca4b03b38ca8cf42cd4bd2"
+    },
+    {
+      "path": "/composer/capabilities?snapshot_id=snap-demo-2026-01&query=writer",
+      "method": "GET",
+      "status": 200,
+      "request_id": "96841c01807e49b8846f7a7e070543eb"
+    },
+    {
+      "path": "/composer/local-demo/validate",
+      "method": "POST",
+      "status": 200,
+      "request_id": "cb43fdd52359435bb5a822476ded0281"
+    },
+    {
+      "path": "/composer/local-demo/validate",
+      "method": "POST",
+      "status": 200,
+      "request_id": "eec597eba4b54d18939e6b50e53828e8"
+    },
+    {
+      "path": "/composer/local-demo/validate",
+      "method": "POST",
+      "status": 422,
+      "request_id": "dacefe95fa9d456da90d3bf68a5afed2"
+    },
+    {
+      "path": "/composer/compositions",
+      "method": "GET",
+      "status": 200,
+      "request_id": "017680bf0d684f44b61107e6d07ddb7f"
+    }
+  ],
+  "allowed": {
+    "valid": true,
+    "order": [
+      "cap.retrieval.vector",
+      "cap.analysis.core",
+      "cap.doc.writer"
+    ]
+  },
+  "denied": {
+    "valid": false,
+    "diagnostics": [
+      "PERMISSION_DENIED",
+      "PERMISSION_DENIED",
+      "PERMISSION_DENIED"
+    ]
+  }
+}

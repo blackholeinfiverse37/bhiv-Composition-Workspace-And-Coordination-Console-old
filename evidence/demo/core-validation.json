@@ -1,0 +1,84 @@
+{
+  "scope": "Local Uvicorn with isolated SQLite and explicit test snapshots",
+  "requests": [
+    {
+      "method": "POST",
+      "path": "/composer/snapshots",
+      "status": 201,
+      "request_id": "ed6483cfa1df48ed911b2dc7ed1b0f07"
+    },
+    {
+      "method": "POST",
+      "path": "/composer/snapshots",
+      "status": 201,
+      "request_id": "e25526cd9dc3496dac1f652adb3b7ec7"
+    },
+    {
+      "method": "GET",
+      "path": "/composer/snapshots",
+      "status": 200,
+      "request_id": "85664b783d414f0db11dc2133028b4a2"
+    },
+    {
+      "method": "GET",
+      "path": "/composer/capabilities?snapshot_id=test-complete&tenant_id=default&jurisdiction=global&query=Writer",
+      "status": 200,
+      "request_id": "68a2b7f3f0804d1ab4f54b109776ec73"
+    },
+    {
+      "method": "POST",
+      "path": "/composer/compose",
+      "status": 200,
+      "request_id": "5487ebb95f50467eaab40d3118f29272"
+    },
+    {
+      "method": "GET",
+      "path": "/composer/capabilities?snapshot_id=test-missing&tenant_id=default&jurisdiction=global&query=Writer",
+      "status": 200,
+      "request_id": "8bca9f53df344a6390aa6cd9a5d819c3"
+    },
+    {
+      "method": "POST",
+      "path": "/composer/compose",
+      "status": 200,
+      "request_id": "234c23e63cfb4ee58be6f86cf13176a2"
+    },
+    {
+      "method": "GET",
+      "path": "/composer/compositions",
+      "status": 200,
+      "request_id": "7ddc167283b24068910e3df7131333dc"
+    }
+  ],
+  "results": {
+    "test-complete": {
+      "is_valid": true,
+      "execution_order": [
+        "test.search",
+        "test.writer"
+      ],
+      "edges": [
+        {
+          "source": "test.writer",
+          "target": "test.search",
+          "rationale": "Required by test.writer@1.0.0",
+          "version_constraint": ">=1.0.0",
+          "optional": false
+        }
+      ],
+      "diagnostic_codes": [],
+      "graph_hash": "2c1ce101204c45486c9421e001e19d34e31c280a85e5a688620cbfcf298209d3"
+    },
+    "test-missing": {
+      "is_valid": false,
+      "execution_order": [
+        "test.writer"
+      ],
+      "edges": [],
+      "diagnostic_codes": [
+        "MISSING_DEPENDENCY"
+      ],
+      "graph_hash": "953cfd793ca6546aa970910f7b7a4fc8565e238181db9027f10740475538b16d"
+    }
+  }
+}
