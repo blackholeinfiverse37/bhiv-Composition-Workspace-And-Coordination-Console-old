@@ -6,7 +6,7 @@
 <title>Agent Composer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=local-demo" />
+<link rel="stylesheet" href="style.css?v=dependency-graph" />
 </head>
 <body>
 
@@ -168,7 +168,29 @@
           <h2 id="compositionReviewHeading">Validation results</h2>
           <p id="compositionReviewStatus" class="composer-notice" role="status"></p>
           <div id="compositionReviewDetails"></div>
+          <form id="saveCompositionForm" class="saved-actions" hidden>
+            <label>Save to <select id="saveCompositionTarget"><option value="">New composition</option></select></label>
+            <button class="btn-primary" type="submit">Save revision</button>
+            <p id="saveCompositionStatus" role="status"></p>
+          </form>
         </section>
+        <details class="composer-card composer-objective" id="savedCompositions">
+          <summary>Saved compositions</summary>
+          <p id="savedCompositionStatus" role="status"></p>
+          <div class="saved-actions">
+            <label>Composition <select id="savedCompositionPicker" disabled></select></label>
+            <label>Revision <select id="savedRevisionPicker" disabled></select></label>
+          </div>
+          <div id="savedRevisionDetails"></div>
+          <div id="savedRevisionActions" class="saved-actions" hidden>
+            <label>Compare with <select id="compareRevisionPicker"></select></label>
+            <button id="compareSavedRevision" class="btn-ghost" type="button">Compare</button>
+            <button id="reproduceSavedRevision" class="btn-ghost" type="button">Reproduce</button>
+            <a id="exportSavedJson" class="btn-ghost" download>Export JSON</a>
+            <a id="exportSavedSummary" class="btn-ghost" download>Export summary</a>
+          </div>
+          <pre id="savedRevisionResult" class="saved-result" hidden></pre>
+        </details>
       </div>
       <details class="composer-operations">
         <summary>Service status</summary>
@@ -181,6 +203,8 @@
           <dd id="discoveryRequestId">No request yet</dd>
         </dl>
         <button id="refreshComposerHealth" class="btn-ghost" type="button">Check service status</button>
+        <p id="integrationHealthStatus" role="status"></p>
+        <dl id="integrationHealth"></dl>
       </details>
     </div>
   </section>
@@ -210,6 +234,7 @@
   </div>
 </div>
 
-<script src="app.js?v=local-demo"></script>
+<script src="composition-graph.js"></script>
+<script src="app.js?v=dependency-graph"></script>
 </body>
 </html>
