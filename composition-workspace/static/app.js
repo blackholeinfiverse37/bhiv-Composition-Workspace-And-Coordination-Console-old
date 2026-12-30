@@ -279,6 +279,8 @@ validateDraft.addEventListener("click", async () => {
       : "Draft needs changes. Review the issues below.";
     const graph = config.graph;
     appendReviewGroup("Validation issues", config.diagnostics.map(issue => issue.message));
+    const visual = renderDependencyGraph(graph);
+    if (visual) compositionReviewDetails.append(visual);
     appendReviewGroup("Resolved capabilities", graph.nodes.map(node => `${node.name} · ${node.version} · ${node.selection_role === "primary" ? "Primary" : "Dependency"}`));
     appendReviewGroup("Dependency links", graph.edges.map(edge => `${edge.source} requires ${edge.target} ${edge.version_constraint}${edge.optional ? " (optional)" : ""}`));
     appendReviewGroup("Dependency order", graph.execution_order);
@@ -377,6 +379,8 @@ async function showSavedRevision() {
       capabilities.append(item);
     }
     savedDetails.append(objective, capabilities);
+    const graph = renderDependencyGraph(config.graph);
+    if (graph) savedDetails.append(graph);
     document.getElementById("exportSavedJson").href = `${path}/export?version=${version}&format=json`;
     document.getElementById("exportSavedSummary").href = `${path}/export?version=${version}&format=summary`;
     savedActions.hidden = false;
@@ -467,11 +471,41 @@ refreshComposerHealth.addEventListener("click", async () => {
     await Promise.all([
       checkComposerHealth("/healthz", "workspaceHealth", "Running"),
       checkComposerHealth("/readyz", "workspaceReadiness", "Ready"),
+      loadIntegrationHealth(),
     ]);
   } finally {
     refreshComposerHealth.disabled = false;
   }
 });
+
+async function loadIntegrationHealth() {
+  const status = document.getElementById("integrationHealthStatus");
+  const list = document.getElementById("integrationHealth");
+  list.replaceChildren();
+  status.textContent = "Checking reported integration status…";
+  try {
+    const health = await fetchJSON("/composer/health", {
+      cache: "no-store",
+      signal: AbortSignal.timeout(5000),
+    });
+    const labels = {
+      blocked_external_owner: "Waiting for external access",
+      blocked_live_endpoint_unconfigured: "Live endpoint is not configured",
+      snapshot_ingestion_only_live_endpoint_unconfigured: "Snapshot ingestion only",
+      live_configured: "Configured. Connectivity has yet to be verified here.",
+    };
+    for (const [service, value] of Object.entries(health.ecosystem_integrations)) {
+      const name = document.createElement("dt");
+      const state = document.createElement("dd");
+      name.textContent = service;
+      state.textContent = labels[value] ?? value;
+      list.append(name, state);
+    }
+    status.textContent = `Reported by Composer · Correlation ID: ${health.correlation_id}`;
+  } catch {
+    status.textContent = "Could not load integration status.";
+  }
+}
 
 async function checkComposerHealth(path, fieldId, healthyStatus) {
   const field = document.getElementById(fieldId);

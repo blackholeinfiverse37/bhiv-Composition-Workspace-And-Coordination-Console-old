@@ -25,6 +25,8 @@ A discovery request without configured registry access returns HTTP 503 with cod
 
 Open **Service status** in the Composer tab to run the workspace and database probes and copy the last discovery request ID for troubleshooting. These probes report local service health. Registry access is checked through discovery.
 
+**Service status** also shows the backend's reported integration states and correlation ID. A configured adapter does not imply that connectivity was verified. The **Dependency graph** in validation and saved revisions lets users select a capability to highlight its incoming and outgoing dependencies. The text review remains available alongside the graph.
+
 The **Your draft** panel mirrors the objective and shows the next action. Capability details are read from core manifests. Draft requests specify capability IDs. The selector resolves versions and shows them in the review. The [local core validation capture](../evidence/demo/core-validation.json) verifies snapshot discovery, a valid dependency chain, a structured missing-dependency rejection and unsaved validation over HTTP.
 
 Use this build on loopback with approved local test data. Snapshot ingestion and core routes still require BIQOS identity and server-derived authorization before staging exposure. The browser adds no permissions.
@@ -45,7 +47,7 @@ The [joint local demo](../evidence/demo/README.md#joint-local-demo) uses Rhugved
 | Bucket and Replay | Blocked | Evidence and replay owners supply the approved write/read interfaces and sandbox access. |
 | InsightFlow and Pravah | Blocked | Confirm lifecycle event and correlation contracts with owners, including Rayyan/Alay for Pravah. |
 | Niyantran Kendra | Blocked | Raj and the Composer team agree on state and evidence linkage and verify it in staging. |
-| Docker packaging | Written, build unverified | Docker daemon was unavailable. Build, start and verify the image on a Docker-enabled host. |
+| Docker packaging | Verified locally | Image built, clean SQLite startup passed, and Docker health plus HTTP liveness/readiness passed. See [Docker evidence](../evidence/demo/docker-health.json). |
 
 The [code packet index](../code_packets/README.md) maps local work and remaining dependencies. The local HTTP smoke run uses temporary SQLite and includes no live ecosystem proof. Review the tracked development database separately from source changes before preparing a PR.
 
@@ -60,5 +62,5 @@ Reviewed 2026-12-29. Release is blocked. The next checkpoint is the first workin
 | Niyantran and Pravah | Blocked | Raj and Rayyan/Alay verify composition status, telemetry and correlated references in their staging views. |
 | TANTRA handoff | Blocked | TANTRA and Composer owners record accepted and rejected handoffs using the approved interface and validated configuration. |
 | Evidence and replay | Blocked | Bucket and Replay owners provide the integration paths. Aryan captures lifecycle evidence and one verified reconstruction. |
-| Production quality | Not complete | Aryan verifies the container on a Docker-enabled host. Composer and ecosystem owners verify metrics, live contract tests, tenant isolation and failure recovery in staging. |
+| Production quality | Local container checks passed | Composer and ecosystem owners verify metrics, live contract tests, tenant isolation and failure recovery in staging. |
 | Final handover | Not complete | Aryan adds integrated demo evidence. Rhugved approves technical acceptance, formal runtime identity and the release tag after the required gates pass. |

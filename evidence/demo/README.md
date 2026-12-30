@@ -30,3 +30,5 @@ python -B -m uvicorn app.main:app --host 127.0.0.1 --port 8001 --no-proxy-header
 3. Select **Simulate missing permissions** and validate again. **Validation issues** shows the denied permissions.
 
 The loopback demo endpoint fixes the actor and policy on the server and never saves a composition. The demo is opt-in and for direct, local connections only. BIQOS staging needs verified identity and server-side policy derivation. See the [approved local demo capture](approved-local-demo.json) for both cases and request IDs.
+
+The [local Docker check](docker-health.json) records a clean container startup, a healthy Docker probe, the HTTP liveness and readiness responses, and delivery of the graph asset.

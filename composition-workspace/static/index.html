@@ -6,7 +6,7 @@
 <title>Agent Composer</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,400;9..144,500;9..144,600&family=IBM+Plex+Mono:wght@400;500;600&family=Inter:wght@400;500;600&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="style.css?v=saved-revisions" />
+<link rel="stylesheet" href="style.css?v=dependency-graph" />
 </head>
 <body>
 
@@ -203,6 +203,8 @@
           <dd id="discoveryRequestId">No request yet</dd>
         </dl>
         <button id="refreshComposerHealth" class="btn-ghost" type="button">Check service status</button>
+        <p id="integrationHealthStatus" role="status"></p>
+        <dl id="integrationHealth"></dl>
       </details>
     </div>
   </section>
@@ -232,6 +234,7 @@
   </div>
 </div>
 
-<script src="app.js?v=saved-revisions"></script>
+<script src="composition-graph.js"></script>
+<script src="app.js?v=dependency-graph"></script>
 </body>
 </html>

@@ -1,0 +1,10 @@
+{
+  "scope": "Local Docker image smoke, fresh SQLite data",
+  "image": "sha256:de0f71a8e3f05300303a0756036bea34fcde33bf182781b917630bc69a456591",
+  "container_health": "healthy",
+  "healthz": "ok",
+  "readyz": "ready",
+  "graph_asset_status": 200,
+  "core_engine": "operational",
+  "correlation_id": "health-6f604861982d"
+}
