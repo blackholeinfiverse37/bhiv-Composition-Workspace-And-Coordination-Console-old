@@ -79,6 +79,9 @@ const demoDenyPermissions = document.getElementById("demoDenyPermissions");
 const compositionReview = document.getElementById("compositionReview");
 const compositionReviewStatus = document.getElementById("compositionReviewStatus");
 const compositionReviewDetails = document.getElementById("compositionReviewDetails");
+const saveCompositionForm = document.getElementById("saveCompositionForm");
+const saveCompositionTarget = document.getElementById("saveCompositionTarget");
+let validatedDraft;
 const discoveryRequestId = document.getElementById("discoveryRequestId");
 const refreshComposerHealth = document.getElementById("refreshComposerHealth");
 const selectedCapabilities = new Map();
@@ -92,6 +95,9 @@ function clearValidation() {
   validationRequest = undefined;
   compositionReview.hidden = true;
   compositionReviewDetails.replaceChildren();
+  validatedDraft = undefined;
+  saveCompositionForm.hidden = true;
+  document.getElementById("saveCompositionStatus").textContent = "";
 }
 
 function updateDraftReview() {
@@ -252,6 +258,10 @@ validateDraft.addEventListener("click", async () => {
   const objective = compositionObjective.value.trim();
   const requiredCapabilities = [...selectedCapabilities.keys()].sort();
   const isLocalDemo = localDemoSnapshotId === registrySnapshotId;
+  const draft = {
+    snapshot_id: registrySnapshotId,
+    objective: { title: objective, description: objective, required_capabilities: requiredCapabilities },
+  };
   try {
     const config = await fetchJSON(isLocalDemo ? "/composer/local-demo/validate" : "/composer/compose", {
       method: "POST",
@@ -260,15 +270,7 @@ validateDraft.addEventListener("click", async () => {
         title: objective,
         required_capabilities: requiredCapabilities,
         deny_permissions: demoDenyPermissions.checked,
-      } : {
-        snapshot_id: registrySnapshotId,
-        save: false,
-        objective: {
-          title: objective,
-          description: objective,
-          required_capabilities: requiredCapabilities,
-        },
-      }),
+      } : { ...draft, save: false }),
     });
     if (controller.signal.aborted) return;
     compositionReviewStatus.dataset.state = config.is_valid ? "ready" : "warning";
@@ -282,6 +284,11 @@ validateDraft.addEventListener("click", async () => {
     appendReviewGroup("Dependency order", graph.execution_order);
     appendReviewGroup("Selection decisions", config.decisions.map(decision => `${decision.capability_id} ${decision.version} · ${decision.explanation}`));
     compositionReviewDetails.querySelector("details")?.setAttribute("open", "");
+    if (config.is_valid && !isLocalDemo) {
+      validatedDraft = draft;
+      saveCompositionForm.hidden = false;
+      loadSavedCompositions();
+    }
   } catch {
     if (controller.signal.aborted) return;
     compositionReviewStatus.dataset.state = "warning";
@@ -291,6 +298,161 @@ validateDraft.addEventListener("click", async () => {
       validationRequest = undefined;
       updateDraftReview();
     }
+  }
+});
+
+const savedCompositions = document.getElementById("savedCompositions");
+const savedPicker = document.getElementById("savedCompositionPicker");
+const revisionPicker = document.getElementById("savedRevisionPicker");
+const comparePicker = document.getElementById("compareRevisionPicker");
+const savedStatus = document.getElementById("savedCompositionStatus");
+const savedDetails = document.getElementById("savedRevisionDetails");
+const savedActions = document.getElementById("savedRevisionActions");
+const savedResult = document.getElementById("savedRevisionResult");
+let savedRecords = [];
+let savedListRequest = 0;
+let savedRevisionRequest = 0;
+let revisionActionRequest = 0;
+
+function setOptions(select, entries, selected) {
+  select.replaceChildren();
+  for (const [value, label] of entries) select.append(new Option(label, value));
+  if (entries.some(([value]) => String(value) === String(selected))) select.value = selected;
+}
+
+async function loadSavedCompositions(preferredId = savedPicker.value) {
+  const request = ++savedListRequest;
+  try {
+    const records = await fetchJSON("/composer/compositions?tenant_id=default", { cache: "no-store" });
+    if (request !== savedListRequest) return;
+    savedRecords = records;
+    const entries = savedRecords.map(item => [item.composition_id, item.title]);
+    setOptions(saveCompositionTarget, [["", "New composition"], ...entries], saveCompositionTarget.value);
+    setOptions(savedPicker, entries, preferredId);
+    savedPicker.disabled = !entries.length;
+    loadRevisionOptions();
+  } catch {
+    if (request === savedListRequest) savedStatus.textContent = "Could not load saved compositions.";
+  }
+}
+
+function loadRevisionOptions() {
+  const current = savedRecords.find(item => item.composition_id === savedPicker.value);
+  const revisions = Array.from({ length: current?.current_version ?? 0 }, (_, index) => {
+    const version = index + 1;
+    return [version, `Revision ${version}`];
+  });
+  setOptions(revisionPicker, revisions, current?.current_version);
+  setOptions(comparePicker, revisions, Math.max(1, (current?.current_version ?? 1) - 1));
+  revisionPicker.disabled = !revisions.length;
+  showSavedRevision();
+}
+
+function savedRevisionPath() {
+  return `/composer/compositions/${encodeURIComponent(savedPicker.value)}`;
+}
+
+async function showSavedRevision() {
+  const request = ++savedRevisionRequest;
+  savedDetails.replaceChildren();
+  savedActions.hidden = true;
+  savedResult.hidden = true;
+  if (!savedPicker.value || !revisionPicker.value) {
+    savedStatus.textContent = "No saved compositions yet.";
+    return;
+  }
+  savedStatus.textContent = "Loading revision…";
+  const path = savedRevisionPath();
+  const version = revisionPicker.value;
+  try {
+    const config = await fetchJSON(`${path}?version=${version}`);
+    if (request !== savedRevisionRequest) return;
+    savedStatus.textContent = `Revision ${config.version} · ${config.is_valid ? "Valid" : "Needs changes"}`;
+    const objective = document.createElement("p");
+    objective.textContent = config.objective.description || config.objective.title;
+    const capabilities = document.createElement("ul");
+    for (const node of config.graph.nodes) {
+      const item = document.createElement("li");
+      item.textContent = `${node.name} · ${node.version}`;
+      capabilities.append(item);
+    }
+    savedDetails.append(objective, capabilities);
+    document.getElementById("exportSavedJson").href = `${path}/export?version=${version}&format=json`;
+    document.getElementById("exportSavedSummary").href = `${path}/export?version=${version}&format=summary`;
+    savedActions.hidden = false;
+  } catch {
+    if (request === savedRevisionRequest) savedStatus.textContent = "Could not open this revision.";
+  }
+}
+
+async function runRevisionAction(action) {
+  const request = savedRevisionRequest;
+  const actionRequest = ++revisionActionRequest;
+  const isCurrent = () => request === savedRevisionRequest && actionRequest === revisionActionRequest;
+  const path = savedRevisionPath();
+  const version = revisionPicker.value;
+  savedResult.hidden = false;
+  savedResult.textContent = action === "compare" ? "Comparing revisions…" : "Reproducing revision…";
+  try {
+    if (action === "compare") {
+      const baseline = comparePicker.value;
+      if (baseline === version) {
+        savedResult.textContent = "Choose a different revision to compare.";
+        return;
+      }
+      const diff = await fetchJSON(`${path}/compare?v1=${baseline}&v2=${version}`);
+      if (!isCurrent()) return;
+      const versions = Object.entries(diff.version_changes).map(([id, change]) => `${id} (${change.from} → ${change.to})`);
+      savedResult.textContent = [
+        `Revision ${baseline} → ${version}`,
+        `Added: ${diff.added_capabilities.join(", ") || "None"}`,
+        `Removed: ${diff.removed_capabilities.join(", ") || "None"}`,
+        `Version changes: ${versions.join(", ") || "None"}`,
+        `Dependency graph: ${diff.graph_hash_changed ? "Changed" : "Same"}`,
+      ].join("\n");
+    } else {
+      const result = await fetchJSON(`${path}/reproduce?version=${version}`, { method: "POST" });
+      if (isCurrent()) savedResult.textContent = result.deterministic_match
+        ? "Reproduced successfully. The configuration and dependency graph hashes match."
+        : "The reproduced hashes differ from the saved revision.";
+    }
+  } catch {
+    if (isCurrent()) savedResult.textContent = "Could not complete the revision action.";
+  }
+}
+
+savedCompositions.addEventListener("toggle", () => {
+  if (savedCompositions.open && !savedRecords.length) loadSavedCompositions();
+});
+savedPicker.addEventListener("change", loadRevisionOptions);
+revisionPicker.addEventListener("change", showSavedRevision);
+document.getElementById("compareSavedRevision").addEventListener("click", () => runRevisionAction("compare"));
+document.getElementById("reproduceSavedRevision").addEventListener("click", () => runRevisionAction("reproduce"));
+
+saveCompositionForm.addEventListener("submit", async event => {
+  event.preventDefault();
+  const button = saveCompositionForm.querySelector("button");
+  if (!validatedDraft || button.disabled) return;
+  const draft = validatedDraft;
+  const message = document.getElementById("saveCompositionStatus");
+  const compositionId = saveCompositionTarget.value || `comp-${crypto.randomUUID()}`;
+  button.disabled = true;
+  message.textContent = "Saving…";
+  try {
+    const config = await fetchJSON("/composer/compose", {
+      method: "POST",
+      body: JSON.stringify({ ...draft, composition_id: compositionId, save: true }),
+    });
+    if (validatedDraft === draft) {
+      message.textContent = `Revision ${config.version} saved.`;
+      await loadSavedCompositions(config.composition_id);
+      saveCompositionTarget.value = config.composition_id;
+      savedCompositions.open = true;
+    }
+  } catch {
+    if (validatedDraft === draft) message.textContent = "Could not save the revision.";
+  } finally {
+    button.disabled = false;
   }
 });
 
