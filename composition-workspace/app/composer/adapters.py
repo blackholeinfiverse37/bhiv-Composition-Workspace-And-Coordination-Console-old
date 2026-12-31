@@ -1,16 +1,21 @@
-"""Live ecosystem adapters with fail-closed behavior when endpoints are unconfigured."""
+"""Live ecosystem adapters with fail-closed behavior and real contract alignment."""
 
 from __future__ import annotations
 
 import os
 from dataclasses import dataclass
+from datetime import datetime, timezone
 from typing import Any, Optional, Protocol
 
 import httpx
 
 from app.composer.contracts import (
+    AuthorityLimits,
+    CapabilityManifest,
+    CapabilityStatus,
     CompositionConfig,
     IntegrationResult,
+    InterfaceContract,
     RegistrySnapshot,
 )
 
@@ -138,17 +143,25 @@ class HttpTantraHandoffAdapter:
 
     handoff_url: Optional[str] = None
     auth_token: Optional[str] = None
-    timeout_seconds: float = 5.0
+    timeout_seconds: float = 3.0
     transport: Optional[httpx.BaseTransport] = None
 
     @classmethod
     def from_env(cls) -> "HttpTantraHandoffAdapter":
         url = os.getenv("TANTRA_HANDOFF_URL", "").strip() or None
         token = os.getenv("TANTRA_API_TOKEN", "").strip() or None
-        timeout = float(os.getenv("TANTRA_TIMEOUT_SECONDS", "5.0"))
+        timeout = float(os.getenv("TANTRA_TIMEOUT_SECONDS", "3.0"))
         return cls(handoff_url=url, auth_token=token, timeout_seconds=timeout)
 
-    def status_report(self) -> IntegrationResult:
+    def _candidate_submit_url(self) -> str:
+        assert self.handoff_url is not None
+        base = self.handoff_url.rstrip("/")
+        # Support either base host URL (e.g. http://163.128.209.18:3009) or full path
+        if base.endswith(("/handoff", "/compose", "/execute")):
+            return base
+        return f"{base}/handoff"
+
+    def probe(self) -> IntegrationResult:
         if not self.handoff_url:
             return IntegrationResult(
                 integration="TANTRA / Workflow Executor",
@@ -157,12 +170,37 @@ class HttpTantraHandoffAdapter:
                 missing_contract="TANTRA_HANDOFF_URL and TANTRA_API_TOKEN not configured",
                 detail="Hand-off boundary validates configuration locally; live submission is blocked.",
             )
-        return IntegrationResult(
-            integration="TANTRA / Workflow Executor",
-            status="live",
-            owner="TANTRA / BIQOS Runtime Owners",
-            detail=f"Configured against {self.handoff_url}",
-        )
+        base = self.handoff_url.rstrip("/")
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                r = client.get(f"{base}/health")
+                if r.status_code < 400:
+                    return IntegrationResult(
+                        integration="TANTRA / Workflow Executor",
+                        status="live",
+                        owner="TANTRA / BIQOS Runtime Owners",
+                        detail=f"TANTRA reachable at {base} (HTTP {r.status_code}).",
+                    )
+                return IntegrationResult(
+                    integration="TANTRA / Workflow Executor",
+                    status="blocked",
+                    owner="TANTRA / BIQOS Runtime Owners",
+                    missing_contract=f"TANTRA health returned HTTP {r.status_code}",
+                    detail=f"Endpoint {base}/health returned HTTP {r.status_code}.",
+                )
+        except httpx.HTTPError as exc:
+            return IntegrationResult(
+                integration="TANTRA / Workflow Executor",
+                status="unavailable",
+                owner="TANTRA / BIQOS Runtime Owners",
+                missing_contract=f"Reachable TANTRA service at {base} and approved hand-off API contract",
+                detail=f"Connection to TANTRA at {base} failed: {exc}",
+            )
+
+    def status_report(self) -> IntegrationResult:
+        return self.probe()
 
     def submit_config(
         self, config: CompositionConfig, correlation_id: str
@@ -180,6 +218,7 @@ class HttpTantraHandoffAdapter:
                 ),
             )
 
+        target_url = self._candidate_submit_url()
         headers = {
             "Accept": "application/json",
             "Content-Type": "application/json",
@@ -193,7 +232,7 @@ class HttpTantraHandoffAdapter:
                 timeout=self.timeout_seconds, transport=self.transport
             ) as client:
                 response = client.post(
-                    self.handoff_url,
+                    target_url,
                     headers=headers,
                     json=config.model_dump(mode="json"),
                 )
@@ -202,7 +241,7 @@ class HttpTantraHandoffAdapter:
                 integration="TANTRA / Workflow Executor",
                 status="unavailable",
                 owner="TANTRA / BIQOS Runtime Owners",
-                missing_contract="Reachable TANTRA hand-off endpoint",
+                missing_contract=f"Reachable TANTRA endpoint at {target_url}",
                 detail=f"TANTRA hand-off request failed: {exc}",
             )
 
@@ -227,7 +266,7 @@ class HttpTantraHandoffAdapter:
 
 @dataclass
 class HttpBucketEvidenceAdapter:
-    """HTTP adapter for persisting immutable composition evidence to Bucket."""
+    """HTTP adapter aligned with BHIV Bucket (ArtifactEnvelope + /bucket/artifact + /bucket/validate-replay + /agents)."""
 
     bucket_url: Optional[str] = None
     auth_token: Optional[str] = None
@@ -238,7 +277,57 @@ class HttpBucketEvidenceAdapter:
     def from_env(cls) -> "HttpBucketEvidenceAdapter":
         url = os.getenv("BUCKET_URL", "").strip() or None
         token = os.getenv("BUCKET_TOKEN", "").strip() or None
-        return cls(bucket_url=url, auth_token=token)
+        timeout = float(os.getenv("BUCKET_TIMEOUT_SECONDS", "5.0"))
+        return cls(bucket_url=url, auth_token=token, timeout_seconds=timeout)
+
+    def _headers(self, correlation_id: Optional[str] = None) -> dict[str, str]:
+        headers = {"Accept": "application/json", "Content-Type": "application/json"}
+        if self.auth_token:
+            headers["Authorization"] = f"Bearer {self.auth_token}"
+        if correlation_id:
+            headers["X-Request-ID"] = correlation_id
+        return headers
+
+    def probe(self) -> IntegrationResult:
+        if not self.bucket_url:
+            return IntegrationResult(
+                integration="Bucket + Replay",
+                status="blocked",
+                owner="Bucket / Replay Owners",
+                missing_contract="BUCKET_URL not configured",
+                detail="Local SQLite evidence/replay active; remote Bucket unconfigured.",
+            )
+        base = self.bucket_url.rstrip("/")
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                r = client.get(f"{base}/health", headers=self._headers())
+                if r.status_code < 400:
+                    data = r.json()
+                    return IntegrationResult(
+                        integration="Bucket + Replay",
+                        status="live",
+                        owner="Bucket / Replay Owners",
+                        detail=(
+                            f"Bucket live at {base} (version={data.get('bucket_version')}, "
+                            f"artifacts={data.get('append_only_storage', {}).get('artifact_count')})."
+                        ),
+                    )
+                return IntegrationResult(
+                    integration="Bucket + Replay",
+                    status="blocked",
+                    owner="Bucket / Replay Owners",
+                    detail=f"Bucket /health returned HTTP {r.status_code}.",
+                )
+        except httpx.HTTPError as exc:
+            return IntegrationResult(
+                integration="Bucket + Replay",
+                status="unavailable",
+                owner="Bucket / Replay Owners",
+                missing_contract=f"Reachable Bucket at {base}",
+                detail=f"Bucket health check failed: {exc}",
+            )
 
     def persist_evidence(
         self, evidence_payload: dict[str, Any], correlation_id: str
@@ -252,17 +341,44 @@ class HttpBucketEvidenceAdapter:
                 detail="Lifecycle evidence reconstructed from local SQLite store; external Bucket write blocked.",
             )
 
-        headers = {"Content-Type": "application/json", "X-Request-ID": correlation_id}
-        if self.auth_token:
-            headers["Authorization"] = f"Bearer {self.auth_token}"
+        base = self.bucket_url.rstrip("/")
+        headers = self._headers(correlation_id)
         try:
             with httpx.Client(
                 timeout=self.timeout_seconds, transport=self.transport
             ) as client:
-                response = client.post(
-                    f"{self.bucket_url.rstrip('/')}/evidence",
+                latest_resp = client.get(f"{base}/bucket/latest-hash", headers=headers)
+                if latest_resp.status_code >= 400:
+                    return IntegrationResult(
+                        integration="Bucket + Replay",
+                        status="blocked",
+                        owner="Bucket / Replay Owners",
+                        detail=f"Bucket /bucket/latest-hash returned HTTP {latest_resp.status_code}.",
+                    )
+                latest_data = latest_resp.json()
+                parent_hash = (
+                    latest_data.get("last_hash")
+                    or latest_data.get("latest_hash")
+                    or latest_data.get("hash")
+                )
+
+                artifact_id = str(
+                    evidence_payload.get("evidence_id") or f"evd-{correlation_id}"
+                )
+                envelope = {
+                    "artifact_id": artifact_id,
+                    "trace_id": correlation_id,
+                    "timestamp_utc": datetime.now(timezone.utc).isoformat(),
+                    "schema_version": "1.0.0",
+                    "source_module_id": "bhiv-sovereign-agent-composer",
+                    "artifact_type": "composition_evidence",
+                    "parent_hash": parent_hash,
+                    "payload": evidence_payload,
+                }
+                write_resp = client.post(
+                    f"{base}/bucket/artifact",
                     headers=headers,
-                    json=evidence_payload,
+                    json=envelope,
                 )
         except httpx.HTTPError as exc:
             return IntegrationResult(
@@ -272,27 +388,182 @@ class HttpBucketEvidenceAdapter:
                 detail=f"Bucket evidence request failed: {exc}",
             )
 
-        if response.status_code >= 400:
+        if write_resp.status_code >= 400:
             return IntegrationResult(
                 integration="Bucket + Replay",
                 status="blocked",
                 owner="Bucket / Replay Owners",
-                detail=f"Bucket rejected evidence write with HTTP {response.status_code}.",
+                detail=f"Bucket rejected artifact write with HTTP {write_resp.status_code}: {write_resp.text[:200]}",
             )
-        body = response.json() if response.content else {}
+        body = write_resp.json() if write_resp.content else {}
         return IntegrationResult(
             integration="Bucket + Replay",
             status="live",
             owner="Bucket / Replay Owners",
-            detail="Evidence persisted to Bucket.",
-            reference_id=str(body.get("evidence_id") or evidence_payload.get("evidence_id")),
+            detail=f"Evidence artifact persisted to Bucket (hash={str(body.get('hash', ''))[:16]}...).",
+            reference_id=str(body.get("artifact_id") or artifact_id),
+        )
+
+    def fetch_artifact(
+        self, artifact_id: str, correlation_id: Optional[str] = None
+    ) -> dict[str, Any]:
+        if not self.bucket_url:
+            raise RegistryUnavailableError(
+                code="bucket_unavailable",
+                message="BUCKET_URL is not configured.",
+                status_code=503,
+            )
+        base = self.bucket_url.rstrip("/")
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                resp = client.get(
+                    f"{base}/bucket/artifact/{artifact_id}",
+                    headers=self._headers(correlation_id),
+                )
+        except httpx.HTTPError as exc:
+            raise RegistryUnavailableError(
+                code="bucket_unreachable",
+                message=f"Bucket fetch failed: {exc}",
+                status_code=503,
+            ) from exc
+        if resp.status_code >= 400:
+            raise RegistryUnavailableError(
+                code="bucket_artifact_not_found",
+                message=f"Bucket returned HTTP {resp.status_code} for artifact '{artifact_id}'.",
+                status_code=resp.status_code,
+            )
+        return resp.json()
+
+    def validate_remote_replay(self, correlation_id: Optional[str] = None) -> dict[str, Any]:
+        if not self.bucket_url:
+            raise RegistryUnavailableError(
+                code="bucket_unavailable",
+                message="BUCKET_URL is not configured.",
+                status_code=503,
+            )
+        base = self.bucket_url.rstrip("/")
+        try:
+            with httpx.Client(
+                timeout=max(self.timeout_seconds, 10.0), transport=self.transport
+            ) as client:
+                resp = client.post(
+                    f"{base}/bucket/validate-replay",
+                    headers=self._headers(correlation_id),
+                )
+        except httpx.HTTPError as exc:
+            raise RegistryUnavailableError(
+                code="bucket_unreachable",
+                message=f"Bucket validate-replay failed: {exc}",
+                status_code=503,
+            ) from exc
+        if resp.status_code >= 400:
+            raise RegistryUnavailableError(
+                code="bucket_replay_error",
+                message=f"Bucket /bucket/validate-replay returned HTTP {resp.status_code}.",
+                status_code=502,
+            )
+        return resp.json()
+
+    def fetch_agents_snapshot(
+        self,
+        *,
+        snapshot_id: Optional[str] = None,
+        correlation_id: Optional[str] = None,
+    ) -> RegistrySnapshot:
+        """Fetch live registered agents from Bucket GET /agents into a RegistrySnapshot."""
+        if not self.bucket_url:
+            raise RegistryUnavailableError(
+                code="bucket_unavailable",
+                message="BUCKET_URL is not configured.",
+                status_code=503,
+            )
+        base = self.bucket_url.rstrip("/")
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                resp = client.get(
+                    f"{base}/agents",
+                    headers=self._headers(correlation_id),
+                )
+        except httpx.HTTPError as exc:
+            raise RegistryUnavailableError(
+                code="bucket_unreachable",
+                message=f"Bucket /agents request failed: {exc}",
+                status_code=503,
+            ) from exc
+
+        if resp.status_code >= 400:
+            raise RegistryUnavailableError(
+                code="bucket_agents_error",
+                message=f"Bucket /agents returned HTTP {resp.status_code}.",
+                status_code=503,
+            )
+
+        raw_agents = resp.json()
+        manifests: list[CapabilityManifest] = []
+        for agent in raw_agents:
+            name = str(agent.get("name", "")).strip()
+            if not name:
+                continue
+            domains = [str(d) for d in agent.get("domains", [])]
+            caps_meta = agent.get("capabilities") or {}
+            module_path = str(agent.get("module_path", "bhiv.agents"))
+            manifests.append(
+                CapabilityManifest(
+                    capability_id=f"bhiv.agent.{name}",
+                    name=name.replace("_", " ").title(),
+                    owner="BHIV Bucket Agent Catalog",
+                    layer=domains[0] if domains else "agent",
+                    purpose=f"Live registered BHIV agent ({module_path}) covering domains: {', '.join(domains) or 'general'}.",
+                    version="1.0.0",
+                    status=CapabilityStatus.active,
+                    interfaces=[
+                        InterfaceContract(
+                            name=f"{name}.input",
+                            kind="schema",
+                            version="1.0.0",
+                        ),
+                        InterfaceContract(
+                            name=f"{name}.output",
+                            kind="schema",
+                            version="1.0.0",
+                        ),
+                    ],
+                    runtime_constraints={
+                        "chainable": bool(caps_meta.get("chainable", False)),
+                        "memory_access": bool(caps_meta.get("memory_access", False)),
+                        "module_path": module_path,
+                    },
+                    authority_limits=AuthorityLimits(
+                        owned_actions=["execute_via_tantra_only"],
+                        prohibited_actions=["direct_execution_inside_composer"],
+                        required_permissions=[],
+                    ),
+                    tags=domains + ["bucket_registered"],
+                    provenance_source=f"{base}/agents",
+                )
+            )
+
+        snap_id = snapshot_id or f"snap-bucket-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+        return RegistrySnapshot(
+            snapshot_id=snap_id,
+            source=f"bucket_live:{base}/agents",
+            capabilities=manifests,
         )
 
 
-def build_ecosystem_matrix() -> list[IntegrationResult]:
+def build_ecosystem_matrix(*, live_probe: bool = False) -> list[IntegrationResult]:
     """Return honest status for all 9 Section 5 ecosystem integrations."""
     registry = HttpCapabilityRegistryAdapter.from_env().status_report()
-    tantra = HttpTantraHandoffAdapter.from_env().status_report()
+    tantra_adapter = HttpTantraHandoffAdapter.from_env()
+    tantra = (
+        tantra_adapter.probe()
+        if live_probe or tantra_adapter.handoff_url
+        else tantra_adapter.status_report()
+    )
 
     biqos_mode = os.getenv("BIQOS_AUTH_MODE", "local").strip().lower()
     biqos = IntegrationResult(
@@ -323,13 +594,13 @@ def build_ecosystem_matrix() -> list[IntegrationResult]:
         detail=f"Configured against {tms_url}" if tms_url else "Strategy, governance approval, and MDU endpoints not configured.",
     )
 
-    bucket_url = os.getenv("BUCKET_URL", "").strip()
-    bucket = IntegrationResult(
+    bucket_adapter = HttpBucketEvidenceAdapter.from_env()
+    bucket = bucket_adapter.probe() if (live_probe or bucket_adapter.bucket_url) else IntegrationResult(
         integration="Bucket + Replay",
-        status="live" if bucket_url else "blocked",
+        status="blocked",
         owner="Bucket / Replay Owners",
-        missing_contract=None if bucket_url else "BUCKET_URL not configured",
-        detail="Local SQLite evidence/replay active; remote Bucket unconfigured." if not bucket_url else f"Configured against {bucket_url}",
+        missing_contract="BUCKET_URL not configured",
+        detail="Local SQLite evidence/replay active; remote Bucket unconfigured.",
     )
 
     insight_url = os.getenv("INSIGHTFLOW_URL", "").strip()

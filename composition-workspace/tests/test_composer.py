@@ -568,3 +568,58 @@ def test_live_tantra_handoff_adapter_with_mock_http(client, monkeypatch):
     data = res.json()
     assert data["status"] == "live"
     assert data["reference_id"] == "tantra-exec-42"
+
+
+def test_bucket_agents_sync_evidence_and_replay_with_mock_http(client, monkeypatch):
+    import httpx
+    from app.composer.adapters import HttpBucketEvidenceAdapter
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        path = request.url.path
+        if path == "/health":
+            return httpx.Response(200, json={"status": "healthy", "bucket_version": "1.0.0", "append_only_storage": {"artifact_count": 10}})
+        if path == "/agents":
+            return httpx.Response(200, json=[
+                {"name": "cashflow_analyzer", "domains": ["finance"], "module_path": "agents.cashflow_analyzer", "capabilities": {"chainable": True, "memory_access": True}},
+            ])
+        if path == "/bucket/latest-hash":
+            return httpx.Response(200, json={"last_hash": "abc123", "artifact_count": 10})
+        if path == "/bucket/artifact":
+            body = request.read()
+            assert b"bhiv-sovereign-agent-composer" in body
+            return httpx.Response(200, json={"status": "stored", "artifact_id": "evd-mock-1", "hash": "def456"})
+        if path == "/bucket/validate-replay":
+            return httpx.Response(200, json={"valid": True, "artifact_count": 11, "last_hash": "def456"})
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        HttpBucketEvidenceAdapter,
+        "from_env",
+        classmethod(
+            lambda cls: cls(bucket_url="http://bucket.bhiv.local:8012", transport=transport)
+        ),
+    )
+
+    synced = client.post("/composer/snapshots/sync-bucket?snapshot_id=snap-bucket-test")
+    assert synced.status_code == 201
+    assert synced.json()["manifest_count"] == 1
+
+    client.post(
+        "/composer/compose",
+        json={
+            "snapshot_id": "snap-bucket-test",
+            "composition_id": "comp-bucket-test",
+            "save": True,
+            "objective": {"title": "Finance", "required_capabilities": ["bhiv.agent.cashflow_analyzer"]},
+        },
+    )
+
+    evd = client.get("/composer/compositions/comp-bucket-test/evidence")
+    assert evd.status_code == 200
+    assert evd.json()["bucket_persistence"]["status"] == "live"
+    assert evd.json()["bucket_persistence"]["reference_id"] == "evd-mock-1"
+
+    replay = client.post("/composer/compositions/comp-bucket-test/replay")
+    assert replay.status_code == 200
+    assert replay.json()["bucket_replay_validation"]["valid"] is True

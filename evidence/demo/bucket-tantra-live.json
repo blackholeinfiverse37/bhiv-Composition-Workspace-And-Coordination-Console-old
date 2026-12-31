@@ -1,0 +1,151 @@
+{
+  "captured_at_utc": "2026-12-31T06:38:53.415496+00:00",
+  "bucket_url": "http://163.128.209.18:8012",
+  "tantra_url": "http://163.128.209.18:3009",
+  "integrations_matrix": [
+    {
+      "integration": "BIQOS / CXO Suite",
+      "status": "blocked",
+      "owner": "Composer Team + BIQOS / CXO Owners",
+      "missing_contract": "BIQOS_AUTH_MODE=trusted_gateway|hmac and BIQOS staging shell/SSO not configured",
+      "detail": "Auth mode is 'local'.",
+      "reference_id": null
+    },
+    {
+      "integration": "Capability Registry",
+      "status": "blocked",
+      "owner": "Capability Registry / Agent Fabric Owners",
+      "missing_contract": "CAPABILITY_REGISTRY_URL environment variable not configured",
+      "detail": "Using local RegistrySnapshot ingestion until live Capability Registry URL is provided.",
+      "reference_id": null
+    },
+    {
+      "integration": "Runtime Registry / Agent Fabric",
+      "status": "blocked",
+      "owner": "Runtime Registry / Agent Fabric Owners",
+      "missing_contract": "AGENT_FABRIC_URL not configured",
+      "detail": "No live Agent Fabric endpoint configured.",
+      "reference_id": null
+    },
+    {
+      "integration": "TANTRA / Workflow Executor",
+      "status": "unavailable",
+      "owner": "TANTRA / BIQOS Runtime Owners",
+      "missing_contract": "Reachable TANTRA service at http://163.128.209.18:3009 and approved hand-off API contract",
+      "detail": "Connection to TANTRA at http://163.128.209.18:3009 failed: [WinError 10061] No connection could be made because the target machine actively refused it",
+      "reference_id": null
+    },
+    {
+      "integration": "TMS / GC / MDU",
+      "status": "blocked",
+      "owner": "TMS / GC / MDU Owners",
+      "missing_contract": "TMS_GC_MDU_URL not configured",
+      "detail": "Strategy, governance approval, and MDU endpoints not configured.",
+      "reference_id": null
+    },
+    {
+      "integration": "Bucket + Replay",
+      "status": "live",
+      "owner": "Bucket / Replay Owners",
+      "missing_contract": null,
+      "detail": "Bucket live at http://163.128.209.18:8012 (version=1.0.0, artifacts=70688).",
+      "reference_id": null
+    },
+    {
+      "integration": "InsightFlow",
+      "status": "blocked",
+      "owner": "InsightFlow Owners",
+      "missing_contract": "INSIGHTFLOW_URL not configured",
+      "detail": "Local structured logs + /composer/metrics active; remote InsightFlow sink unconfigured.",
+      "reference_id": null
+    },
+    {
+      "integration": "Niyantran Kendra (Raj)",
+      "status": "blocked",
+      "owner": "Raj & Kendra Team",
+      "missing_contract": "NIYANTRAN_KENDRA_URL / control-centre placement not configured",
+      "detail": "Read-only /composer/kendra/summary ready; Kendra UI linkage unconfigured.",
+      "reference_id": null
+    },
+    {
+      "integration": "Pravah (Rayyan / Alay)",
+      "status": "blocked",
+      "owner": "Rayyan / Alay & Pravah Team",
+      "missing_contract": "PRAVAH_URL not configured",
+      "detail": "Read-only /composer/pravah/telemetry ready; live Pravah sink unconfigured.",
+      "reference_id": null
+    }
+  ],
+  "bucket_sync": {
+    "status_code": 201,
+    "body": {
+      "snapshot_id": "snap-bucket-live-01",
+      "source": "bucket_live:http://163.128.209.18:8012/agents",
+      "snapshot_hash": "2e7c1c6586fedeb8c93ab9e2aa731e37bdc2dd9aa8840dea12fbda4e98821840",
+      "manifest_count": 14,
+      "created_at": "2026-12-31T06:38:48.451779"
+    }
+  },
+  "compose": {
+    "status_code": 200,
+    "composition_id": "comp-bucket-live-e2e",
+    "is_valid": true,
+    "selected_capabilities": [
+      {
+        "capability_id": "bhiv.agent.cashflow_analyzer",
+        "version": "1.0.0",
+        "layer": "finance",
+        "owner": "BHIV Bucket Agent Catalog"
+      },
+      {
+        "capability_id": "bhiv.agent.workflow_agent",
+        "version": "1.0.0",
+        "layer": "workflow",
+        "owner": "BHIV Bucket Agent Catalog"
+      }
+    ],
+    "config_hash": "4222b91d381591ba70e51c6bdaae3824f4191c236f84382fcf6c1051bb1cf8f4"
+  },
+  "bucket_evidence_write": {
+    "status_code": 200,
+    "evidence_id": "evd-192687de37ff86b5",
+    "bucket_persistence": {
+      "integration": "Bucket + Replay",
+      "status": "live",
+      "owner": "Bucket / Replay Owners",
+      "missing_contract": null,
+      "detail": "Evidence artifact persisted to Bucket (hash=57c4ac89eb50f876...).",
+      "reference_id": "evd-192687de37ff86b5"
+    },
+    "read_back_verification": {
+      "status_code": 200,
+      "artifact_id": "evd-192687de37ff86b5",
+      "trace_id": "corr-bc624a008c33",
+      "endpoint": "http://163.128.209.18:8012/bucket/artifact/evd-192687de37ff86b5"
+    }
+  },
+  "bucket_replay": {
+    "status_code": 200,
+    "integrity_verified": true,
+    "bucket_replay_validation": {
+      "valid": true,
+      "artifact_count": 70690,
+      "last_hash": "57c4ac89eb50f87611b4ed11f86d121fdb4cd02336ea3c62105ef13acb1dccc4",
+      "storage_type": "append_only",
+      "message": "Chain integrity validation PASSED - no tampering detected",
+      "legacy_storage_valid": true,
+      "legacy_errors": []
+    }
+  },
+  "tantra_handoff": {
+    "status_code": 200,
+    "body": {
+      "integration": "TANTRA / Workflow Executor",
+      "status": "unavailable",
+      "owner": "TANTRA / BIQOS Runtime Owners",
+      "missing_contract": "Reachable TANTRA endpoint at http://163.128.209.18:3009/handoff",
+      "detail": "TANTRA hand-off request failed: [WinError 10061] No connection could be made because the target machine actively refused it",
+      "reference_id": null
+    }
+  }
+}

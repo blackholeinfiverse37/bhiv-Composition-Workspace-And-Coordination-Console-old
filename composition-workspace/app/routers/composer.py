@@ -177,6 +177,36 @@ def pravah_operational_telemetry():
 
 
 # ---------- Registry Snapshots & Discovery ----------
+@router.post("/snapshots/sync-bucket", status_code=201)
+def sync_bucket_agents_snapshot(
+    snapshot_id: Optional[str] = Query(default=None),
+    session: Session = Depends(get_session),
+):
+    """Fetch live registered BHIV agents from Bucket GET /agents and persist as a RegistrySnapshot."""
+    correlation_id = f"bucket-sync-{uuid.uuid4().hex[:12]}"
+    adapter = HttpBucketEvidenceAdapter.from_env()
+    try:
+        snapshot = adapter.fetch_agents_snapshot(
+            snapshot_id=snapshot_id,
+            correlation_id=correlation_id,
+        )
+    except RegistryUnavailableError as exc:
+        metrics_store.record_registry_sync(ok=False, correlation_id=correlation_id)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    rec = save_snapshot(session, snapshot)
+    metrics_store.record_registry_sync(ok=True, correlation_id=correlation_id)
+    return {
+        "snapshot_id": rec.snapshot_id,
+        "source": rec.source,
+        "snapshot_hash": rec.snapshot_hash,
+        "manifest_count": rec.manifest_count,
+        "created_at": rec.created_at,
+    }
+
+
 @router.post("/snapshots/sync", status_code=201)
 def sync_live_snapshot(
     tenant_id: Optional[str] = Query(default=None),
@@ -459,8 +489,25 @@ def replay_composition(
     evidence = build_composition_evidence(
         session, composition_uid, version_number=version
     )
+    bucket_adapter = HttpBucketEvidenceAdapter.from_env()
+    remote_replay: dict | IntegrationResult
+    if bucket_adapter.bucket_url:
+        try:
+            remote_replay = bucket_adapter.validate_remote_replay(
+                correlation_id=str(
+                    evidence.get("provenance", {}).get("correlation_id", "")
+                )
+            )
+        except RegistryUnavailableError as exc:
+            remote_replay = {"status": "unavailable", "code": exc.code, "detail": exc.message}
+    else:
+        remote_replay = {
+            "status": "blocked",
+            "detail": "BUCKET_URL not configured; local hash verification completed.",
+        }
     return {
         **evidence,
+        "bucket_replay_validation": remote_replay,
         "replay_authority_note": "Replay reconstructs historical steps and verifies hashes; legitimacy remains governed by GC/MDU.",
     }
 
