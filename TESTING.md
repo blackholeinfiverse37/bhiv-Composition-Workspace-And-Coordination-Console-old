@@ -7,6 +7,13 @@ From `composition-workspace/`:
 ```
 (Or `python -B -m pytest -q --disable-warnings` in an environment with `requirements.txt` installed.)
 
+## Live Release-Gate Verification Harness
+From `composition-workspace/` (exits `0` only when all required gates pass, `2` when blocked):
+```bash
+.\.venv311\Scripts\python.exe scripts\verify_release_gates.py
+```
+Outputs `evidence/demo/release-gate-report.json`.
+
 ## Test Coverage
 - `tests/test_api.py` (27 tests): Baseline `Composition Workspace & Coordination Console` regression suite (users, documents, versions/restore, upload, comments, tasks, dashboard).
 - `tests/test_composer.py` (11 tests):

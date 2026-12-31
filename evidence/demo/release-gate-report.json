@@ -1,0 +1,55 @@
+{
+  "evaluated_at_utc": "2026-12-31T07:01:36.304975+00:00",
+  "release_ready": false,
+  "release_decision": "BLOCKED_DO_NOT_TAG",
+  "gates": [
+    {
+      "gate": "Core function",
+      "status": "PASS",
+      "owner": "Rhugved Chavan",
+      "evidence": "config_hash=7c00d397b37abd51"
+    },
+    {
+      "gate": "MDU Canonical Registry",
+      "status": "BLOCKED",
+      "owner": "MDU Owners + Rhugved Chavan",
+      "evidence": "MDU_API_KEY (X-API-Key header) required for /api/v1/* endpoints | MDU /health reachable at https://parakosha.blackholeinfiverse.com (version=1.0.0, checks={'database': {'status': 'healthy', 'latency_ms': 3.8}, 'gc_shakti': {'status': 'reachable', 'http_status': 200, 'latency_ms': 315.7}}), but MDU_API_KEY is not configured."
+    },
+    {
+      "gate": "Evidence / Bucket + Replay",
+      "status": "PASS",
+      "owner": "Bucket / Replay Owners",
+      "evidence": "Bucket live at http://163.128.209.18:8012 (version=1.0.0, artifacts=71655)."
+    },
+    {
+      "gate": "TANTRA hand-off",
+      "status": "BLOCKED",
+      "owner": "TANTRA / BIQOS Runtime Owners",
+      "evidence": "Connection to TANTRA at http://163.128.209.18:3009 failed: timed out"
+    },
+    {
+      "gate": "BIQOS integration",
+      "status": "BLOCKED",
+      "owner": "Composer Team + BIQOS / CXO Owners",
+      "evidence": "BIQOS_AUTH_MODE=trusted_gateway|hmac and BIQOS staging shell/SSO not configured | Auth mode is 'local'."
+    },
+    {
+      "gate": "Capability Registry",
+      "status": "BLOCKED",
+      "owner": "Capability Registry / Agent Fabric Owners",
+      "evidence": "CAPABILITY_REGISTRY_URL environment variable not configured | Using local RegistrySnapshot ingestion until live Capability Registry URL is provided."
+    },
+    {
+      "gate": "Niyantran Kendra",
+      "status": "BLOCKED",
+      "owner": "Raj & Kendra Team",
+      "evidence": "NIYANTRAN_KENDRA_URL / control-centre placement not configured | Read-only /composer/kendra/summary ready; Kendra UI linkage unconfigured."
+    },
+    {
+      "gate": "Pravah telemetry",
+      "status": "BLOCKED",
+      "owner": "Rayyan / Alay & Pravah Team",
+      "evidence": "PRAVAH_URL not configured | Read-only /composer/pravah/telemetry ready; live Pravah sink unconfigured."
+    }
+  ]
+}
