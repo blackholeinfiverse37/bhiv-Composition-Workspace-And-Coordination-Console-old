@@ -27,6 +27,10 @@ Open **Service status** in the Composer tab to run the workspace and database pr
 
 **Service status** also shows the backend's reported integration states and correlation ID. A configured adapter does not imply that connectivity was verified. The **Dependency graph** in validation and saved revisions lets users select a capability to highlight its incoming and outgoing dependencies. The text review remains available alongside the graph.
 
+The local status panel shows the latest recorded snapshot, last discovery HTTP outcome and browser-observed latency. It also exposes the runtime owner and version and labels BIQOS identity as disconnected. These local fields are separate from live sync telemetry and from the BIQOS catalogue and Kendra/Pravah views.
+
+The [browser smoke test](../TESTING.md) passed in Chrome against an isolated loopback instance. It exercised loading, empty, simulated registry error, disabled and successful states, plus permission denial, graph interaction and service status. The [deployment runbook](../DEPLOYMENT.md) covers environment configuration and rollback.
+
 The **Your draft** panel mirrors the objective and shows the next action. Capability details are read from core manifests. Draft requests specify capability IDs. The selector resolves versions and shows them in the review. The [local core validation capture](../evidence/demo/core-validation.json) verifies snapshot discovery, a valid dependency chain, a structured missing-dependency rejection and unsaved validation over HTTP.
 
 Use this build on loopback with approved local test data. Snapshot ingestion and core routes still require BIQOS identity and server-derived authorization before staging exposure. The browser adds no permissions.

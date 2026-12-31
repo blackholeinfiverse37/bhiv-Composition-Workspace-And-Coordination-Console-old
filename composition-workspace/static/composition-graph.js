@@ -5,6 +5,7 @@ function renderDependencyGraph(graph) {
   section.className = "dependency-graph";
   const title = document.createElement("h3");
   title.textContent = "Dependency graph";
+  section.setAttribute("aria-label", title.textContent);
   const viewport = document.createElement("div");
   viewport.className = "dependency-graph-viewport";
   const stage = document.createElement("div");

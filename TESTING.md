@@ -19,3 +19,15 @@ From `composition-workspace/`:
   - Live Capability Registry adapter (`HttpCapabilityRegistryAdapter`): fail-closed `503` when unconfigured, and live HTTP sync + `/api/composer/capabilities` search when `CAPABILITY_REGISTRY_URL` is configured
 - `tests/test_capability_discovery.py` (6 tests): Query/filter combinations, deterministic ordering, unconfigured `503` guard.
 - `tests/test_operations.py` (3 tests): `/healthz`, `/readyz`, structured `503` on DB failure, correlated `X-Request-ID` logging without query leakage.
+
+## Composer browser smoke test
+
+Run the browser script from `composition-workspace`.
+
+```powershell
+python -m pip install playwright==1.51.0
+python -m playwright install chromium
+python -B tests/browser_smoke.py
+```
+
+Set `COMPOSER_BROWSER_PATH` to use an installed Chromium-based browser. The script starts a separate loopback server and temporary SQLite database, then drives the UI through loading, empty search, a simulated registry error, disabled draft controls, allowed and denied validation, graph inspection, and service-status checks. Only the registry error response is simulated. The snapshot and validation flows use the real local backend.

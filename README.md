@@ -81,3 +81,4 @@ from the documented startup paths.
 - [Review packet](review_packets/REVIEW_PACKET.md)
 - [Code packet index](code_packets/README.md)
 - [Local demo and HTTP evidence](evidence/demo/README.md)
+- [Deployment configuration and rollback](DEPLOYMENT.md)
