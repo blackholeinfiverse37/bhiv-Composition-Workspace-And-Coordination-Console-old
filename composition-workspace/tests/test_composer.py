@@ -404,3 +404,167 @@ def test_live_registry_adapter_and_sync_with_mock_http(client, monkeypatch):
     assert data["snapshot_id"] == "snap-live-01"
     assert len(data["capabilities"]) == 1
     assert data["capabilities"][0]["capability_id"] == "cap.doc.writer"
+
+
+def test_biqos_hmac_auth_and_tenant_enforcement(client, monkeypatch):
+    import hashlib
+    import hmac
+
+    client.post("/composer/snapshots", json=_sample_snapshot("snap-hmac"))
+    monkeypatch.setenv("BIQOS_AUTH_MODE", "hmac")
+    monkeypatch.setenv("BIQOS_SHARED_SECRET", "super-secret-signing-key")
+
+    payload = {
+        "snapshot_id": "snap-hmac",
+        "objective": {"title": "Report", "required_capabilities": ["cap.doc.writer"]},
+    }
+
+    # Missing signature -> 403
+    bad = client.post(
+        "/composer/compose",
+        json=payload,
+        headers={
+            "X-BIQOS-Actor": "rhugved",
+            "X-BIQOS-Tenant": "tenant-a",
+            "X-BIQOS-Jurisdiction": "in",
+            "X-BIQOS-Permissions": "compose:read,doc:write",
+        },
+    )
+    assert bad.status_code == 403
+    assert bad.json()["detail"]["code"] == "BIQOS_SIGNATURE_INVALID"
+
+    # Valid signature
+    canonical = "rhugved:tenant-a:in:compose:read,doc:write"
+    sig = hmac.new(
+        b"super-secret-signing-key", canonical.encode("utf-8"), hashlib.sha256
+    ).hexdigest()
+    headers = {
+        "X-BIQOS-Actor": "rhugved",
+        "X-BIQOS-Tenant": "tenant-a",
+        "X-BIQOS-Jurisdiction": "in",
+        "X-BIQOS-Permissions": "compose:read,doc:write",
+        "X-BIQOS-Signature": sig,
+    }
+
+    # Cross-tenant mismatch -> 403
+    cross = client.post(
+        "/composer/compose",
+        json={**payload, "policy_context": {"tenant_id": "tenant-b"}},
+        headers=headers,
+    )
+    assert cross.status_code == 403
+    assert cross.json()["detail"]["code"] == "TENANT_BOUNDARY_VIOLATION"
+
+    # Authorized request derives permissions & actor from BIQOS headers
+    ok = client.post("/composer/compose", json=payload, headers=headers)
+    assert ok.status_code == 200
+    body = ok.json()
+    assert body["is_valid"] is True
+    assert body["provenance"]["actor"] == "rhugved"
+    assert body["provenance"]["auth_source"] == "biqos_hmac"
+
+
+def test_secret_redaction():
+    from app.composer.security import redact_secrets
+
+    raw = {
+        "actor": "rhugved",
+        "api_key": "sk-12345",
+        "nested": {"auth_token": "tok-xyz", "safe": "ok"},
+    }
+    redacted = redact_secrets(raw)
+    assert redacted["api_key"] == "[REDACTED]"
+    assert redacted["nested"]["auth_token"] == "[REDACTED]"
+    assert redacted["nested"]["safe"] == "ok"
+
+
+def test_evidence_replay_kendra_pravah_metrics_and_integrations(client):
+    client.post("/composer/snapshots", json=_sample_snapshot("snap-evd"))
+    saved = client.post(
+        "/composer/compose",
+        json={
+            "snapshot_id": "snap-evd",
+            "composition_id": "comp-evd",
+            "save": True,
+            "actor": "rhugved",
+            "objective": {"title": "Evidence Demo", "required_capabilities": ["cap.doc.writer"]},
+            "policy_context": {
+                "tenant_id": "tenant-a",
+                "jurisdiction": "in",
+                "granted_permissions": ["compose:read", "doc:write"],
+            },
+        },
+    )
+    assert saved.status_code == 200
+
+    evd = client.get("/composer/compositions/comp-evd/evidence")
+    assert evd.status_code == 200
+    evd_data = evd.json()
+    assert evd_data["evidence_id"].startswith("evd-")
+    assert evd_data["hash_verification"]["integrity_verified"] is True
+    assert evd_data["bucket_persistence"]["status"] == "blocked"
+    assert len(evd_data["lifecycle_steps"]) == 6
+
+    replay = client.post("/composer/compositions/comp-evd/replay")
+    assert replay.status_code == 200
+    assert replay.json()["hash_verification"]["integrity_verified"] is True
+
+    kendra = client.get("/composer/kendra/summary")
+    assert kendra.status_code == 200
+    assert kendra.json()["total_compositions"] >= 1
+
+    pravah = client.get("/composer/pravah/telemetry")
+    assert pravah.status_code == 200
+    assert pravah.json()["metrics"]["compositions_total"] >= 1
+
+    metrics = client.get("/composer/metrics")
+    assert metrics.status_code == 200
+    assert metrics.json()["revisions_saved"] >= 1
+
+    matrix = client.get("/composer/integrations")
+    assert matrix.status_code == 200
+    assert len(matrix.json()) == 9
+
+
+def test_live_tantra_handoff_adapter_with_mock_http(client, monkeypatch):
+    import httpx
+    from app.composer.adapters import HttpTantraHandoffAdapter
+
+    client.post("/composer/snapshots", json=_sample_snapshot("snap-tantra"))
+    client.post(
+        "/composer/compose",
+        json={
+            "snapshot_id": "snap-tantra",
+            "composition_id": "comp-tantra",
+            "save": True,
+            "objective": {"title": "Tantra Test", "required_capabilities": ["cap.doc.writer"]},
+            "policy_context": {
+                "tenant_id": "tenant-a",
+                "jurisdiction": "in",
+                "granted_permissions": ["compose:read", "doc:write"],
+            },
+        },
+    )
+
+    transport = httpx.MockTransport(
+        lambda request: httpx.Response(
+            202, json={"status": "accepted", "execution_reference": "tantra-exec-42"}
+        )
+    )
+    monkeypatch.setattr(
+        HttpTantraHandoffAdapter,
+        "from_env",
+        classmethod(
+            lambda cls: cls(
+                handoff_url="https://tantra.bhiv.local/handoff",
+                auth_token="tantra-tok",
+                transport=transport,
+            )
+        ),
+    )
+
+    res = client.post("/composer/compositions/comp-tantra/handoff")
+    assert res.status_code == 200
+    data = res.json()
+    assert data["status"] == "live"
+    assert data["reference_id"] == "tantra-exec-42"

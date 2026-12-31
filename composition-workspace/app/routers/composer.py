@@ -3,16 +3,20 @@
 from __future__ import annotations
 
 import uuid
+from time import perf_counter
 from typing import Literal, Optional
 
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import PlainTextResponse
 from pydantic import BaseModel, Field
 from sqlmodel import Session, select
 
 from app.composer.adapters import (
+    HttpBucketEvidenceAdapter,
     HttpCapabilityRegistryAdapter,
+    HttpTantraHandoffAdapter,
     RegistryUnavailableError,
+    build_ecosystem_matrix,
 )
 from app.composer.contracts import (
     CapabilityManifest,
@@ -23,11 +27,13 @@ from app.composer.contracts import (
     PolicyContext,
     RegistrySnapshot,
     RuntimeIdentityCard,
-    UnconfiguredTantraHandoffAdapter,
 )
 from app.composer.discovery import discover_capabilities, get_capability_detail
+from app.composer.metrics import metrics_store
+from app.composer.security import redact_secrets, resolve_biqos_context
 from app.composer.selector import compose_system
 from app.composer.store import (
+    build_composition_evidence,
     compare_revisions,
     get_composition_or_404,
     get_revision_or_404,
@@ -77,6 +83,11 @@ def composer_health():
         if HttpCapabilityRegistryAdapter.from_env().is_configured()
         else "snapshot_ingestion_only_live_endpoint_unconfigured"
     )
+    tantra_status = (
+        "live_configured"
+        if HttpTantraHandoffAdapter.from_env().handoff_url
+        else "blocked_live_endpoint_unconfigured"
+    )
     return {
         "status": "healthy",
         "service": "bhiv-sovereign-agent-composer",
@@ -87,7 +98,7 @@ def composer_health():
             "BIQOS / CXO Suite": "blocked_external_owner",
             "Capability Registry": registry_status,
             "Runtime Registry / Agent Fabric": "blocked_external_owner",
-            "TANTRA / Workflow Executor": "blocked_live_endpoint_unconfigured",
+            "TANTRA / Workflow Executor": tantra_status,
             "TMS / GC / MDU": "blocked_external_owner",
             "Bucket + Replay": "blocked_external_owner",
             "InsightFlow": "blocked_external_owner",
@@ -104,6 +115,67 @@ def composer_readiness(session: Session = Depends(get_session)):
     return {"ready": True, "database": "connected"}
 
 
+@router.get("/metrics")
+def composer_metrics():
+    """Operational metrics and recent sanitized lifecycle events."""
+    return metrics_store.snapshot()
+
+
+@router.get("/integrations", response_model=list[IntegrationResult])
+def composer_integrations():
+    """Full Section 5 ecosystem integration status matrix (live vs blocked)."""
+    return build_ecosystem_matrix()
+
+
+@router.get("/kendra/summary")
+def kendra_executive_summary(session: Session = Depends(get_session)):
+    """Read-only executive status summary for Niyantran Kendra (Raj)."""
+    records = session.exec(
+        select(CompositionRecord).order_by(CompositionRecord.updated_at.desc())
+    ).all()
+    items = []
+    for rec in records:
+        rev = get_revision_or_404(session, rec.id, rec.current_version)  # type: ignore[arg-type]
+        cfg = CompositionConfig.model_validate_json(rev.config_json)
+        items.append(
+            {
+                "composition_id": rec.composition_uid,
+                "title": rec.title,
+                "version": rec.current_version,
+                "tenant_id": rec.tenant_id,
+                "validation_state": "valid" if cfg.is_valid else "invalid",
+                "unresolved_dependencies_count": len(cfg.graph.unresolved_items),
+                "ready_for_handoff": cfg.handoff_boundary.ready_for_handoff,
+                "config_hash": cfg.config_hash,
+                "updated_at": rec.updated_at.isoformat(),
+            }
+        )
+    return {
+        "service": "bhiv-sovereign-agent-composer",
+        "authority_note": "Read-only status surface; Niyantran Kendra does not duplicate composition logic.",
+        "total_compositions": len(items),
+        "valid_compositions": sum(1 for i in items if i["validation_state"] == "valid"),
+        "invalid_compositions": sum(1 for i in items if i["validation_state"] == "invalid"),
+        "compositions": items,
+        "integration_health": [r.model_dump(mode="json") for r in build_ecosystem_matrix()],
+    }
+
+
+@router.get("/pravah/telemetry")
+def pravah_operational_telemetry():
+    """Operational telemetry & correlated lifecycle events for Pravah (Rayyan / Alay)."""
+    snap = metrics_store.snapshot()
+    return {
+        "service": "bhiv-sovereign-agent-composer",
+        "health": "operational",
+        "metrics": {
+            k: v for k, v in snap.items() if k != "recent_events"
+        },
+        "lifecycle_events": snap["recent_events"],
+        "ecosystem_status": [r.model_dump(mode="json") for r in build_ecosystem_matrix()],
+    }
+
+
 # ---------- Registry Snapshots & Discovery ----------
 @router.post("/snapshots/sync", status_code=201)
 def sync_live_snapshot(
@@ -112,19 +184,22 @@ def sync_live_snapshot(
     session: Session = Depends(get_session),
 ):
     """Fetch and persist the latest RegistrySnapshot from the live Capability Registry."""
+    correlation_id = f"sync-{uuid.uuid4().hex[:12]}"
     adapter = HttpCapabilityRegistryAdapter.from_env()
     try:
         snapshot = adapter.fetch_snapshot(
             tenant_id=tenant_id,
             jurisdiction=jurisdiction,
-            correlation_id=f"sync-{uuid.uuid4().hex[:12]}",
+            correlation_id=correlation_id,
         )
     except RegistryUnavailableError as exc:
+        metrics_store.record_registry_sync(ok=False, correlation_id=correlation_id)
         raise HTTPException(
             status_code=exc.status_code,
             detail={"code": exc.code, "message": exc.message},
         )
     rec = save_snapshot(session, snapshot)
+    metrics_store.record_registry_sync(ok=True, correlation_id=correlation_id)
     return {
         "snapshot_id": rec.snapshot_id,
         "source": rec.source,
@@ -215,8 +290,16 @@ def capability_detail(
 
 # ---------- Deterministic Composition, Persistence, Compare, Export ----------
 @router.post("/compose", response_model=CompositionConfig)
-def compose(payload: ComposeRequest, session: Session = Depends(get_session)):
+def compose(
+    payload: ComposeRequest,
+    request: Request,
+    session: Session = Depends(get_session),
+):
     """Run deterministic selection, dependency resolution, compatibility check, and graph/config generation."""
+    started = perf_counter()
+    policy, actor, auth_source = resolve_biqos_context(
+        request, payload.policy_context, payload.actor
+    )
     snapshot = get_snapshot_or_404(session, payload.snapshot_id)
     target_version = 1
     if payload.save and payload.composition_id:
@@ -231,13 +314,25 @@ def compose(payload: ComposeRequest, session: Session = Depends(get_session)):
     config = compose_system(
         objective=payload.objective,
         snapshot=snapshot,
-        policy=payload.policy_context,
+        policy=policy,
         composition_id=payload.composition_id,
         version=target_version,
-        actor=payload.actor,
+        actor=actor,
     )
+    config.provenance["auth_source"] = auth_source
+    config.provenance = redact_secrets(config.provenance)
+
     if payload.save:
-        save_composition_revision(session, config, actor=payload.actor)
+        save_composition_revision(session, config, actor=actor)
+
+    duration_ms = (perf_counter() - started) * 1000
+    metrics_store.record_composition(
+        is_valid=config.is_valid,
+        duration_ms=duration_ms,
+        correlation_id=str(config.provenance.get("correlation_id", "")),
+        composition_id=config.composition_id,
+        saved=payload.save,
+    )
     return config
 
 
@@ -279,15 +374,20 @@ def get_composition(
 def create_revision(
     composition_uid: str,
     payload: RevisionRequest,
+    request: Request,
     session: Session = Depends(get_session),
 ):
+    started = perf_counter()
     record = get_composition_or_404(session, composition_uid)
     snapshot = get_snapshot_or_404(session, payload.snapshot_id)
     objective = payload.objective or ObjectiveSpec.model_validate_json(
         record.objective_json
     )
-    policy = payload.policy_context or PolicyContext.model_validate_json(
+    base_policy = payload.policy_context or PolicyContext.model_validate_json(
         record.policy_json
+    )
+    policy, actor, auth_source = resolve_biqos_context(
+        request, base_policy, payload.actor
     )
     next_version = record.current_version + 1
     config = compose_system(
@@ -296,9 +396,18 @@ def create_revision(
         policy=policy,
         composition_id=composition_uid,
         version=next_version,
-        actor=payload.actor,
+        actor=actor,
     )
-    save_composition_revision(session, config, actor=payload.actor)
+    config.provenance["auth_source"] = auth_source
+    config.provenance = redact_secrets(config.provenance)
+    save_composition_revision(session, config, actor=actor)
+    metrics_store.record_composition(
+        is_valid=config.is_valid,
+        duration_ms=(perf_counter() - started) * 1000,
+        correlation_id=str(config.provenance.get("correlation_id", "")),
+        composition_id=config.composition_id,
+        saved=True,
+    )
     return config
 
 
@@ -309,7 +418,51 @@ def reproduce(
     session: Session = Depends(get_session),
 ):
     """Re-run composition from stored inputs + snapshot and verify hash equality."""
-    return reproduce_revision(session, composition_uid, version_number=version)
+    result = reproduce_revision(session, composition_uid, version_number=version)
+    metrics_store.record_reproduction(
+        matched=bool(result["deterministic_match"]),
+        correlation_id=str(result["config"].provenance.get("correlation_id", "")),
+        composition_id=composition_uid,
+    )
+    return result
+
+
+@router.get("/compositions/{composition_uid}/evidence")
+def get_evidence(
+    composition_uid: str,
+    version: Optional[int] = Query(default=None),
+    session: Session = Depends(get_session),
+):
+    """Reconstruct lifecycle evidence and cryptographic hashes for a saved revision."""
+    evidence = build_composition_evidence(
+        session, composition_uid, version_number=version
+    )
+    correlation_id = str(
+        evidence.get("provenance", {}).get("correlation_id", f"evd-{uuid.uuid4().hex[:8]}")
+    )
+    bucket_result = HttpBucketEvidenceAdapter.from_env().persist_evidence(
+        evidence, correlation_id=correlation_id
+    )
+    return {
+        **evidence,
+        "bucket_persistence": bucket_result.model_dump(mode="json"),
+    }
+
+
+@router.post("/compositions/{composition_uid}/replay")
+def replay_composition(
+    composition_uid: str,
+    version: Optional[int] = Query(default=None),
+    session: Session = Depends(get_session),
+):
+    """Replay historical composition lifecycle from stored evidence (does not grant legitimacy)."""
+    evidence = build_composition_evidence(
+        session, composition_uid, version_number=version
+    )
+    return {
+        **evidence,
+        "replay_authority_note": "Replay reconstructs historical steps and verifies hashes; legitimacy remains governed by GC/MDU.",
+    }
 
 
 @router.get("/compositions/{composition_uid}/compare")
@@ -335,7 +488,7 @@ def export_composition(
     config = CompositionConfig.model_validate_json(rev.config_json)
     if format == "summary":
         return PlainTextResponse(content=render_readable_summary(config))
-    return config
+    return redact_secrets(config.model_dump(mode="json"))
 
 
 @router.post("/compositions/{composition_uid}/handoff", response_model=IntegrationResult)
@@ -344,13 +497,21 @@ def handoff_to_tantra(
     version: Optional[int] = Query(default=None),
     session: Session = Depends(get_session),
 ):
-    """Validate hand-off boundary to TANTRA. Rejects invalid compositions and reports live blocker."""
+    """Validate hand-off boundary to TANTRA. Rejects invalid compositions and submits via adapter."""
     record = get_composition_or_404(session, composition_uid)
     ver = version or record.current_version
     rev = get_revision_or_404(session, record.id, ver)  # type: ignore[arg-type]
     config = CompositionConfig.model_validate_json(rev.config_json)
+    correlation_id = str(
+        config.provenance.get("correlation_id", f"handoff-{uuid.uuid4().hex[:8]}")
+    )
 
     if not config.is_valid or not config.handoff_boundary.ready_for_handoff:
+        metrics_store.record_handoff(
+            status="rejected_invalid",
+            correlation_id=correlation_id,
+            composition_id=composition_uid,
+        )
         raise HTTPException(
             status_code=422,
             detail={
@@ -360,6 +521,11 @@ def handoff_to_tantra(
             },
         )
 
-    adapter = UnconfiguredTantraHandoffAdapter()
-    correlation_id = config.provenance.get("correlation_id", f"handoff-{uuid.uuid4().hex[:8]}")
-    return adapter.submit_config(config, correlation_id=correlation_id)
+    adapter = HttpTantraHandoffAdapter.from_env()
+    result = adapter.submit_config(config, correlation_id=correlation_id)
+    metrics_store.record_handoff(
+        status=result.status,
+        correlation_id=correlation_id,
+        composition_id=composition_uid,
+    )
+    return result

@@ -8,6 +8,10 @@ Base server: FastAPI (`composition-workspace/app/main.py`). Interactive OpenAPI 
 | `GET /composer/identity` | Returns `RuntimeIdentityCard` and authority boundaries. |
 | `GET /composer/health` | Returns service health and honest ecosystem integration status (`live_configured` vs `blocked_*`). |
 | `GET /composer/ready` | Verifies SQLite DB connectivity. |
+| `GET /composer/metrics` | Returns operational metrics (`compositions_total`, latency, hand-off counts) and sanitized lifecycle events. |
+| `GET /composer/integrations` | Returns Section 5 integration matrix (`IntegrationResult` per system). |
+| `GET /composer/kendra/summary` | Read-only executive summary for Niyantran Kendra (compositions, validation state, unresolved deps, integration health). |
+| `GET /composer/pravah/telemetry` | Operational telemetry & correlated lifecycle events for Pravah. |
 | `POST /composer/snapshots` | Ingests an immutable `RegistrySnapshot` (409 if same ID with different content hash). |
 | `POST /composer/snapshots/sync` | Pulls latest snapshot from `CAPABILITY_REGISTRY_URL` via `HttpCapabilityRegistryAdapter` (503 if unconfigured). |
 | `GET /composer/snapshots` | Lists ingested snapshots. |
@@ -19,6 +23,8 @@ Base server: FastAPI (`composition-workspace/app/main.py`). Interactive OpenAPI 
 | `GET /composer/compositions/{composition_uid}` | Fetches latest or specific `?version=` `CompositionConfig`. |
 | `POST /composer/compositions/{composition_uid}/revisions` | Creates a new revision for a saved composition. |
 | `POST /composer/compositions/{composition_uid}/reproduce` | Re-runs composition from stored inputs + snapshot and verifies `config_hash` & `graph_hash` match. |
+| `GET /composer/compositions/{composition_uid}/evidence` | Reconstructs full lifecycle evidence, verifies hashes, and submits to Bucket if `BUCKET_URL` is configured. |
+| `POST /composer/compositions/{composition_uid}/replay` | Replays stored lifecycle steps with cryptographic hash verification (read-only reconstruction). |
 | `GET /composer/compositions/{composition_uid}/compare?v1=1&v2=2` | Compares two revisions (added/removed/changed capabilities, hash & validity diffs). |
 | `GET /composer/compositions/{composition_uid}/export?format=json\|summary` | Exports `CompositionConfig` JSON or human-readable Markdown summary. |
 | `POST /composer/compositions/{composition_uid}/handoff` | Enforces pre-execution validity (422 if invalid) and invokes `TantraHandoffPort` (`blocked` until live TANTRA endpoint is configured). |

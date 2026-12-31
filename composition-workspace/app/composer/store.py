@@ -14,7 +14,9 @@ from app.composer.contracts import (
     ObjectiveSpec,
     PolicyContext,
     RegistrySnapshot,
+    canonical_json_hash,
 )
+from app.composer.security import redact_secrets
 from app.composer.selector import compose_system
 from app.models import (
     CompositionRecord,
@@ -260,3 +262,78 @@ def render_readable_summary(config: CompositionConfig) -> str:
             )
 
     return "\n".join(lines)
+
+
+def build_composition_evidence(
+    session: Session, composition_uid: str, version_number: Optional[int] = None
+) -> dict[str, Any]:
+    """Reconstruct full composition lifecycle from stored evidence and verify hashes."""
+    record = get_composition_or_404(session, composition_uid)
+    ver = version_number or record.current_version
+    rev = get_revision_or_404(session, record.id, ver)  # type: ignore[arg-type]
+    stored_config = CompositionConfig.model_validate_json(rev.config_json)
+    repro = reproduce_revision(session, composition_uid, version_number=ver)
+
+    evidence_core = {
+        "composition_id": composition_uid,
+        "version": ver,
+        "snapshot_id": stored_config.registry_snapshot_id,
+        "snapshot_hash": stored_config.snapshot_hash,
+        "graph_hash": stored_config.graph.graph_hash,
+        "config_hash": stored_config.config_hash,
+    }
+    evidence_id = f"evd-{canonical_json_hash(evidence_core)[:16]}"
+
+    lifecycle_steps = [
+        {
+            "step": "objective_defined",
+            "correlation_id": stored_config.provenance.get("correlation_id"),
+            "objective_id": stored_config.objective.objective_id,
+            "title": stored_config.objective.title,
+        },
+        {
+            "step": "snapshot_resolved",
+            "snapshot_id": stored_config.registry_snapshot_id,
+            "snapshot_hash": stored_config.snapshot_hash,
+        },
+        {
+            "step": "capabilities_selected",
+            "selected": stored_config.selected_capabilities,
+            "decisions_count": len(stored_config.decisions),
+        },
+        {
+            "step": "dependencies_and_compatibility_validated",
+            "is_valid": stored_config.is_valid,
+            "diagnostics": [d.model_dump(mode="json") for d in stored_config.diagnostics],
+        },
+        {
+            "step": "graph_and_config_generated",
+            "graph_hash": stored_config.graph.graph_hash,
+            "config_hash": stored_config.config_hash,
+            "execution_order": stored_config.graph.execution_order,
+        },
+        {
+            "step": "handoff_boundary_evaluated",
+            "ready_for_handoff": stored_config.handoff_boundary.ready_for_handoff,
+            "composer_executes": stored_config.handoff_boundary.composer_executes,
+        },
+    ]
+
+    return redact_secrets(
+        {
+            "evidence_id": evidence_id,
+            "composition_id": composition_uid,
+            "version": ver,
+            "created_at": rev.created_at.isoformat(),
+            "provenance": stored_config.provenance,
+            "hash_verification": {
+                "snapshot_hash": stored_config.snapshot_hash,
+                "stored_graph_hash": repro["stored_graph_hash"],
+                "reproduced_graph_hash": repro["reproduced_graph_hash"],
+                "stored_config_hash": repro["stored_config_hash"],
+                "reproduced_config_hash": repro["reproduced_config_hash"],
+                "integrity_verified": repro["deterministic_match"],
+            },
+            "lifecycle_steps": lifecycle_steps,
+        }
+    )
