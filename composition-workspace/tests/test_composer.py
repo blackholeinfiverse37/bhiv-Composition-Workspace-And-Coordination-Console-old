@@ -623,3 +623,83 @@ def test_bucket_agents_sync_evidence_and_replay_with_mock_http(client, monkeypat
     replay = client.post("/composer/compositions/comp-bucket-test/replay")
     assert replay.status_code == 200
     assert replay.json()["bucket_replay_validation"]["valid"] is True
+
+
+def test_mdu_adapter_fail_closed_and_authenticated_sync(client, monkeypatch):
+    import httpx
+    from app.composer.adapters import HttpMduAdapter
+
+    # Without key -> 401 fail closed
+    monkeypatch.setenv("MDU_URL", "https://parakosha.blackholeinfiverse.com")
+    monkeypatch.setenv("MDU_API_BASE_URL", "https://parakosha.blackholeinfiverse.com/api/v1")
+    monkeypatch.delenv("MDU_API_KEY", raising=False)
+    unauth = client.get("/composer/mdu/summary")
+    assert unauth.status_code == 401
+    assert unauth.json()["detail"]["code"] == "mdu_api_key_required"
+
+    # With valid X-API-Key -> live summary + canonical CAPABILITY sync
+    def handler(request: httpx.Request) -> httpx.Response:
+        if request.url.path == "/health":
+            return httpx.Response(200, json={"status": "healthy", "version": "1.0.0"})
+        assert request.headers.get("X-API-Key") == "mdu-viewer-key"
+        if request.url.path == "/api/v1/discovery/summary":
+            return httpx.Response(200, json={"total_datasets": 12, "trusted": 9})
+        if request.url.path == "/api/v1/artifacts/summary":
+            return httpx.Response(200, json={"total_artifacts": 4})
+        if request.url.path == "/api/v1/artifacts/":
+            return httpx.Response(
+                200,
+                json={
+                    "total": 1,
+                    "artifact_type": "CAPABILITY",
+                    "results": [
+                        {
+                            "id": "art-1",
+                            "canonical_id": "BHIV-ART-CAP-SEARCH-001",
+                            "artifact_type": "CAPABILITY",
+                            "artifact_name": "Canonical Search Capability",
+                            "description": "MDU registered capability",
+                            "version": "1.0.0",
+                            "status": "ACTIVE",
+                            "owner_name": "MDU Owner",
+                            "owner_team": "MDU",
+                        }
+                    ],
+                },
+            )
+        return httpx.Response(404)
+
+    transport = httpx.MockTransport(handler)
+    monkeypatch.setattr(
+        HttpMduAdapter,
+        "from_env",
+        classmethod(
+            lambda cls: cls(
+                base_url="https://parakosha.blackholeinfiverse.com",
+                api_base_url="https://parakosha.blackholeinfiverse.com/api/v1",
+                api_key="mdu-viewer-key",
+                transport=transport,
+            )
+        ),
+    )
+
+    summary = client.get("/composer/mdu/summary")
+    assert summary.status_code == 200
+    assert summary.json()["discovery_summary"]["trusted"] == 9
+
+    synced = client.post("/composer/snapshots/sync-mdu?snapshot_id=snap-mdu-test")
+    assert synced.status_code == 201
+    assert synced.json()["manifest_count"] == 1
+
+    composed = client.post(
+        "/composer/compose",
+        json={
+            "snapshot_id": "snap-mdu-test",
+            "objective": {
+                "title": "MDU Capability",
+                "required_capabilities": ["BHIV-ART-CAP-SEARCH-001"],
+            },
+        },
+    )
+    assert composed.status_code == 200
+    assert composed.json()["is_valid"] is True

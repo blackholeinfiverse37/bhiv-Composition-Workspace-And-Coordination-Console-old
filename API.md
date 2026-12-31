@@ -12,9 +12,11 @@ Base server: FastAPI (`composition-workspace/app/main.py`). Interactive OpenAPI 
 | `GET /composer/integrations` | Returns Section 5 integration matrix (`IntegrationResult` per system). |
 | `GET /composer/kendra/summary` | Read-only executive summary for Niyantran Kendra (compositions, validation state, unresolved deps, integration health). |
 | `GET /composer/pravah/telemetry` | Operational telemetry & correlated lifecycle events for Pravah. |
+| `GET /composer/mdu/summary` | Fetches live discovery & canonical artifact summaries from MDU Registry V1 (`X-API-Key` required). |
 | `POST /composer/snapshots` | Ingests an immutable `RegistrySnapshot` (409 if same ID with different content hash). |
 | `POST /composer/snapshots/sync` | Pulls latest snapshot from `CAPABILITY_REGISTRY_URL` via `HttpCapabilityRegistryAdapter` (503 if unconfigured). |
 | `POST /composer/snapshots/sync-bucket` | Pulls live registered BHIV agents from Bucket `GET /agents` (`BUCKET_URL`) and persists as a `RegistrySnapshot`. |
+| `POST /composer/snapshots/sync-mdu` | Pulls canonical `CAPABILITY` artifacts from MDU `/api/v1/artifacts/` (`MDU_API_KEY` required) and persists as a `RegistrySnapshot`. |
 | `GET /composer/snapshots` | Lists ingested snapshots. |
 | `GET /composer/snapshots/{snapshot_id}` | Returns full `RegistrySnapshot`. |
 | `GET /composer/capabilities` | Searches/filters capabilities in a `snapshot_id` (`query`, `layer`, `owner`, `status`, `tag`, `tenant_id`, `jurisdiction`). |

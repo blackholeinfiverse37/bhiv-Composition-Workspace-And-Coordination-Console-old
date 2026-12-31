@@ -555,6 +555,224 @@ class HttpBucketEvidenceAdapter:
         )
 
 
+@dataclass
+class HttpMduAdapter:
+    """HTTP adapter for BHIV Intelligence Data Universe (MDU) Registry V1."""
+
+    base_url: Optional[str] = None
+    api_base_url: Optional[str] = None
+    api_key: Optional[str] = None
+    timeout_seconds: float = 5.0
+    transport: Optional[httpx.BaseTransport] = None
+
+    @classmethod
+    def from_env(cls) -> "HttpMduAdapter":
+        base = os.getenv("MDU_URL", "").strip() or None
+        api_base = os.getenv("MDU_API_BASE_URL", "").strip() or (
+            f"{base.rstrip('/')}/api/v1" if base else None
+        )
+        key = os.getenv("MDU_API_KEY", "").strip() or None
+        timeout = float(os.getenv("MDU_TIMEOUT_SECONDS", "5.0"))
+        return cls(
+            base_url=base,
+            api_base_url=api_base,
+            api_key=key,
+            timeout_seconds=timeout,
+        )
+
+    def _headers(self, correlation_id: Optional[str] = None) -> dict[str, str]:
+        headers = {"Accept": "application/json"}
+        if self.api_key:
+            headers["X-API-Key"] = self.api_key
+        if correlation_id:
+            headers["X-Request-ID"] = correlation_id
+        return headers
+
+    def probe(self) -> IntegrationResult:
+        if not self.base_url and not self.api_base_url:
+            return IntegrationResult(
+                integration="TMS / GC / MDU",
+                status="blocked",
+                owner="TMS / GC / MDU Owners",
+                missing_contract="MDU_URL / MDU_API_BASE_URL and MDU_API_KEY not configured",
+                detail="Strategy, governance approval, and MDU endpoints not configured.",
+            )
+
+        health_base = (self.base_url or self.api_base_url or "").rstrip("/")
+        if health_base.endswith("/api/v1"):
+            health_base = health_base[: -len("/api/v1")]
+
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                health_resp = client.get(f"{health_base}/health")
+                if health_resp.status_code >= 400:
+                    return IntegrationResult(
+                        integration="TMS / GC / MDU",
+                        status="blocked",
+                        owner="MDU Owners",
+                        detail=f"MDU /health returned HTTP {health_resp.status_code}.",
+                    )
+                health_data = health_resp.json()
+
+                if not self.api_key:
+                    return IntegrationResult(
+                        integration="TMS / GC / MDU",
+                        status="blocked",
+                        owner="MDU Owners",
+                        missing_contract="MDU_API_KEY (X-API-Key header) required for /api/v1/* endpoints",
+                        detail=(
+                            f"MDU /health reachable at {health_base} "
+                            f"(version={health_data.get('version')}, checks={health_data.get('checks')}), "
+                            "but MDU_API_KEY is not configured."
+                        ),
+                    )
+
+                api_base = (self.api_base_url or f"{health_base}/api/v1").rstrip("/")
+                summary_resp = client.get(
+                    f"{api_base}/discovery/summary", headers=self._headers()
+                )
+                if summary_resp.status_code in (401, 403):
+                    return IntegrationResult(
+                        integration="TMS / GC / MDU",
+                        status="blocked",
+                        owner="MDU Owners",
+                        missing_contract="Valid MDU_API_KEY with VIEWER+ role",
+                        detail=f"MDU /discovery/summary returned HTTP {summary_resp.status_code}.",
+                    )
+                if summary_resp.status_code >= 400:
+                    return IntegrationResult(
+                        integration="TMS / GC / MDU",
+                        status="blocked",
+                        owner="MDU Owners",
+                        detail=f"MDU /discovery/summary returned HTTP {summary_resp.status_code}.",
+                    )
+                return IntegrationResult(
+                    integration="TMS / GC / MDU",
+                    status="live",
+                    owner="MDU Owners",
+                    detail=f"MDU Registry live & authenticated at {api_base} (version={health_data.get('version')}).",
+                )
+        except httpx.HTTPError as exc:
+            return IntegrationResult(
+                integration="TMS / GC / MDU",
+                status="unavailable",
+                owner="MDU Owners",
+                missing_contract=f"Reachable MDU at {health_base}",
+                detail=f"MDU health/discovery check failed: {exc}",
+            )
+
+    def _get_json(self, path: str, *, correlation_id: Optional[str] = None, params: Optional[dict[str, Any]] = None) -> dict[str, Any]:
+        if not self.api_base_url:
+            raise RegistryUnavailableError(
+                code="mdu_unavailable",
+                message="MDU_API_BASE_URL is not configured.",
+                status_code=503,
+            )
+        if not self.api_key:
+            raise RegistryUnavailableError(
+                code="mdu_api_key_required",
+                message="MDU_API_KEY (X-API-Key header) is required for /api/v1/* endpoints.",
+                status_code=401,
+            )
+        url = f"{self.api_base_url.rstrip('/')}/{path.lstrip('/')}"
+        try:
+            with httpx.Client(
+                timeout=self.timeout_seconds, transport=self.transport
+            ) as client:
+                resp = client.get(
+                    url, headers=self._headers(correlation_id), params=params
+                )
+        except httpx.HTTPError as exc:
+            raise RegistryUnavailableError(
+                code="mdu_unreachable",
+                message=f"MDU request failed: {exc}",
+                status_code=503,
+            ) from exc
+
+        if resp.status_code in (401, 403):
+            raise RegistryUnavailableError(
+                code="mdu_unauthorized",
+                message=f"MDU rejected X-API-Key with HTTP {resp.status_code}.",
+                status_code=resp.status_code,
+            )
+        if resp.status_code >= 400:
+            raise RegistryUnavailableError(
+                code="mdu_error",
+                message=f"MDU returned HTTP {resp.status_code}: {resp.text[:200]}",
+                status_code=502,
+            )
+        return resp.json()
+
+    def get_discovery_summary(self, *, correlation_id: Optional[str] = None) -> dict[str, Any]:
+        return self._get_json("/discovery/summary", correlation_id=correlation_id)
+
+    def get_artifacts_summary(self, *, correlation_id: Optional[str] = None) -> dict[str, Any]:
+        return self._get_json("/artifacts/summary", correlation_id=correlation_id)
+
+    def validate_dataset_provenance(
+        self, dataset_id: str, *, correlation_id: Optional[str] = None
+    ) -> dict[str, Any]:
+        return self._get_json(
+            f"/discovery/provenance/validate/{dataset_id}",
+            correlation_id=correlation_id,
+        )
+
+    def fetch_capability_artifacts_snapshot(
+        self,
+        *,
+        snapshot_id: Optional[str] = None,
+        artifact_type: str = "CAPABILITY",
+        correlation_id: Optional[str] = None,
+    ) -> RegistrySnapshot:
+        """Fetch canonical artifacts from MDU /api/v1/artifacts/ into a RegistrySnapshot."""
+        data = self._get_json(
+            "/artifacts/",
+            correlation_id=correlation_id,
+            params={"artifact_type": artifact_type},
+        )
+        results = data.get("results", [])
+        manifests: list[CapabilityManifest] = []
+        status_map = {
+            "ACTIVE": CapabilityStatus.active,
+            "DEPRECATED": CapabilityStatus.deprecated,
+            "ARCHIVED": CapabilityStatus.unavailable,
+            "DRAFT": CapabilityStatus.unavailable,
+        }
+        for art in results:
+            cid = str(art.get("canonical_id") or art.get("id") or "").strip()
+            if not cid:
+                continue
+            raw_status = str(art.get("status", "ACTIVE")).upper()
+            manifests.append(
+                CapabilityManifest(
+                    capability_id=cid,
+                    name=str(art.get("artifact_name") or cid),
+                    owner=str(art.get("owner_team") or art.get("owner_name") or "MDU"),
+                    layer=str(art.get("artifact_type") or "CAPABILITY").lower(),
+                    purpose=str(art.get("description") or f"MDU canonical {artifact_type} artifact"),
+                    version=str(art.get("version") or "1.0.0"),
+                    status=status_map.get(raw_status, CapabilityStatus.unavailable),
+                    interfaces=[
+                        InterfaceContract(
+                            name=f"{cid}.contract",
+                            kind="schema",
+                            version=str(art.get("version") or "1.0.0"),
+                        )
+                    ],
+                    tags=["mdu_canonical", str(art.get("artifact_type", "CAPABILITY")).lower()],
+                    provenance_source=f"{self.api_base_url}/artifacts/{art.get('id', cid)}",
+                )
+            )
+        snap_id = snapshot_id or f"snap-mdu-{datetime.now(timezone.utc).strftime('%Y%m%d%H%M%S')}"
+        return RegistrySnapshot(
+            snapshot_id=snap_id,
+            source=f"mdu_live:{self.api_base_url}/artifacts/",
+            capabilities=manifests,
+        )
+
+
 def build_ecosystem_matrix(*, live_probe: bool = False) -> list[IntegrationResult]:
     """Return honest status for all 9 Section 5 ecosystem integrations."""
     registry = HttpCapabilityRegistryAdapter.from_env().status_report()
@@ -585,13 +803,17 @@ def build_ecosystem_matrix(*, live_probe: bool = False) -> list[IntegrationResul
         detail=f"Configured against {agent_fabric_url}" if agent_fabric_url else "No live Agent Fabric endpoint configured.",
     )
 
-    tms_url = os.getenv("TMS_GC_MDU_URL", "").strip()
-    tms = IntegrationResult(
-        integration="TMS / GC / MDU",
-        status="live" if tms_url else "blocked",
-        owner="TMS / GC / MDU Owners",
-        missing_contract=None if tms_url else "TMS_GC_MDU_URL not configured",
-        detail=f"Configured against {tms_url}" if tms_url else "Strategy, governance approval, and MDU endpoints not configured.",
+    mdu_adapter = HttpMduAdapter.from_env()
+    tms = (
+        mdu_adapter.probe()
+        if (live_probe or mdu_adapter.base_url or mdu_adapter.api_base_url)
+        else IntegrationResult(
+            integration="TMS / GC / MDU",
+            status="blocked",
+            owner="TMS / GC / MDU Owners",
+            missing_contract="MDU_URL / MDU_API_BASE_URL and MDU_API_KEY not configured",
+            detail="Strategy, governance approval, and MDU endpoints not configured.",
+        )
     )
 
     bucket_adapter = HttpBucketEvidenceAdapter.from_env()

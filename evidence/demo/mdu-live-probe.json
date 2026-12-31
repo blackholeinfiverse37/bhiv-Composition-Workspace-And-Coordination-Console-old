@@ -1,0 +1,55 @@
+{
+  "captured_at_utc": "2026-12-31T06:54:58.593773+00:00",
+  "mdu_url": "https://parakosha.blackholeinfiverse.com",
+  "mdu_api_base_url": "https://parakosha.blackholeinfiverse.com/api/v1",
+  "direct_health": {
+    "status_code": 200,
+    "body": {
+      "status": "healthy",
+      "version": "1.0.0",
+      "checks": {
+        "database": {
+          "status": "healthy",
+          "latency_ms": 3.3
+        },
+        "gc_shakti": {
+          "status": "reachable",
+          "http_status": 200,
+          "latency_ms": 339.2
+        }
+      }
+    }
+  },
+  "direct_discovery_summary_without_key": {
+    "status_code": 401,
+    "body": {
+      "detail": "Missing or invalid API key. Provide a valid X-API-Key header."
+    }
+  },
+  "composer_integration_status": {
+    "integration": "TMS / GC / MDU",
+    "status": "blocked",
+    "owner": "MDU Owners",
+    "missing_contract": "MDU_API_KEY (X-API-Key header) required for /api/v1/* endpoints",
+    "detail": "MDU /health reachable at https://parakosha.blackholeinfiverse.com (version=1.0.0, checks={'database': {'status': 'healthy', 'latency_ms': 2.9}, 'gc_shakti': {'status': 'reachable', 'http_status': 200, 'latency_ms': 286.8}}), but MDU_API_KEY is not configured.",
+    "reference_id": null
+  },
+  "composer_mdu_summary": {
+    "status_code": 401,
+    "body": {
+      "detail": {
+        "code": "mdu_api_key_required",
+        "message": "MDU_API_KEY (X-API-Key header) is required for /api/v1/* endpoints."
+      }
+    }
+  },
+  "composer_sync_mdu": {
+    "status_code": 401,
+    "body": {
+      "detail": {
+        "code": "mdu_api_key_required",
+        "message": "MDU_API_KEY (X-API-Key header) is required for /api/v1/* endpoints."
+      }
+    }
+  }
+}

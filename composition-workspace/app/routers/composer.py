@@ -14,6 +14,7 @@ from sqlmodel import Session, select
 from app.composer.adapters import (
     HttpBucketEvidenceAdapter,
     HttpCapabilityRegistryAdapter,
+    HttpMduAdapter,
     HttpTantraHandoffAdapter,
     RegistryUnavailableError,
     build_ecosystem_matrix,
@@ -127,6 +128,26 @@ def composer_integrations():
     return build_ecosystem_matrix()
 
 
+@router.get("/mdu/summary")
+def mdu_registry_summary():
+    """Fetch live discovery and canonical artifact summaries from MDU Registry V1."""
+    correlation_id = f"mdu-{uuid.uuid4().hex[:12]}"
+    adapter = HttpMduAdapter.from_env()
+    try:
+        discovery = adapter.get_discovery_summary(correlation_id=correlation_id)
+        artifacts = adapter.get_artifacts_summary(correlation_id=correlation_id)
+    except RegistryUnavailableError as exc:
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    return {
+        "correlation_id": correlation_id,
+        "discovery_summary": discovery,
+        "artifacts_summary": artifacts,
+    }
+
+
 @router.get("/kendra/summary")
 def kendra_executive_summary(session: Session = Depends(get_session)):
     """Read-only executive status summary for Niyantran Kendra (Raj)."""
@@ -177,6 +198,38 @@ def pravah_operational_telemetry():
 
 
 # ---------- Registry Snapshots & Discovery ----------
+@router.post("/snapshots/sync-mdu", status_code=201)
+def sync_mdu_artifacts_snapshot(
+    snapshot_id: Optional[str] = Query(default=None),
+    artifact_type: str = Query(default="CAPABILITY"),
+    session: Session = Depends(get_session),
+):
+    """Fetch canonical artifacts from MDU /api/v1/artifacts/ and persist as a RegistrySnapshot."""
+    correlation_id = f"mdu-sync-{uuid.uuid4().hex[:12]}"
+    adapter = HttpMduAdapter.from_env()
+    try:
+        snapshot = adapter.fetch_capability_artifacts_snapshot(
+            snapshot_id=snapshot_id,
+            artifact_type=artifact_type,
+            correlation_id=correlation_id,
+        )
+    except RegistryUnavailableError as exc:
+        metrics_store.record_registry_sync(ok=False, correlation_id=correlation_id)
+        raise HTTPException(
+            status_code=exc.status_code,
+            detail={"code": exc.code, "message": exc.message},
+        )
+    rec = save_snapshot(session, snapshot)
+    metrics_store.record_registry_sync(ok=True, correlation_id=correlation_id)
+    return {
+        "snapshot_id": rec.snapshot_id,
+        "source": rec.source,
+        "snapshot_hash": rec.snapshot_hash,
+        "manifest_count": rec.manifest_count,
+        "created_at": rec.created_at,
+    }
+
+
 @router.post("/snapshots/sync-bucket", status_code=201)
 def sync_bucket_agents_snapshot(
     snapshot_id: Optional[str] = Query(default=None),
